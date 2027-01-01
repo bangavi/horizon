@@ -112,3 +112,28 @@ fn default_part_answer_preserves_vanilla_shield_use() {
         }
     });
 }
+
+/// `KnowledgeBookItem.use`: SUCCESS with recipes, FAIL without. `DataComponents.RECIPES` is
+/// component 69 in 26.4.1, after `provides_banner_patterns`.
+#[test]
+#[ignore = "daily"]
+fn a_servers_knowledge_book_swings_when_its_patch_sets_recipes() {
+    mod_platform::testing::with_mods(Vec::<mod_api::ModEntry>::new().into(), || {
+        with_interaction_game(true, |game| {
+            for (component, succeeds) in [(69, true), (68, false)] {
+                let mut book = ItemStack::new("minecraft:knowledge_book", 1);
+                // One component added, none removed, its value one byte long.
+                let patch: [u8; 5] = [1, 0, component, 1, 0];
+                book.data_mut().wire =
+                    horizon_client::item_data::Wire::new(book.clone(), Arc::from(patch));
+                game.inventory[game.selected] = Some(book);
+                game.swing = Default::default();
+                assert_eq!(
+                    (game.remote_use_item(Hand::Main), game.swing.swinging()),
+                    (succeeds, succeeds),
+                    "component {component}"
+                );
+            }
+        });
+    });
+}

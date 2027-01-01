@@ -19,10 +19,10 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-/// Item ids of the pinned version (26.3's item registry).
+/// Item ids of the pinned version (26.4.1's item registry).
 const STONE: i32 = 1;
-const COBBLESTONE: i32 = 62;
-const CHEST: i32 = 404;
+const COBBLESTONE: i32 = 74;
+const CHEST: i32 = 416;
 /// Blocks between two bots' spots: a floor is 5 blocks across, so no two bots' blocks touch.
 const SPACING: f64 = 8.0;
 /// The floor under the bot: x from -2 to 0 and z from -2 to 2 of its block. The chest is at x + 2.

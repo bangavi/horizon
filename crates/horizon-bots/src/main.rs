@@ -1033,9 +1033,9 @@ fn raw(id: i32, write: impl FnOnce(&mut Writer)) -> Vec<u8> {
     w.data
 }
 
-/// Item ids of the pinned version (26.3's item registry).
+/// Item ids of the pinned version (26.4.1's item registry).
 const STONE: i32 = 1;
-const WRITABLE_BOOK: i32 = 1371;
+const WRITABLE_BOOK: i32 = 1396;
 
 /// The `i`th packet of a costly flood this tick, the bot at `pos`; none for other behaviours.
 fn costly(

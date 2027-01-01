@@ -155,11 +155,10 @@ impl Game<'_> {
         // their NBT on the wire, and the item's own default is an empty list,
         // so a stack whose patch sets them has some.
         if &*held.item == "minecraft:knowledge_book" {
-            /// `DataComponents.RECIPES`' registry id (26.3).
-            const RECIPES: i32 = 68;
+            use horizon_protocol::item::{WirePatch, component::RECIPES};
             let has_recipes = held
                 .wire_patch()
-                .is_some_and(|p| horizon_protocol::item::WirePatch::adds(&p, RECIPES))
+                .is_some_and(|p| WirePatch::adds(&p, RECIPES))
                 || held
                     .data()
                     .and_then(|d| d.other("minecraft:recipes"))
