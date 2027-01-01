@@ -10,7 +10,7 @@ impl Game<'_> {
         pearl_impact: Option<crate::game::native_projectiles::PearlImpact>,
     ) -> Result<()> {
         // Projectile.onHitBlock: BlockState.onProjectileHit, for every
-        // projectile (a wind charge out of the world's top has no face).
+        // projectile (one out of the world's top hit no block and has no face).
         if let Hit::Block { pos, at, face } = hit
             && face != [0; 3]
         {
@@ -36,7 +36,7 @@ impl Game<'_> {
             Hit::None => return Ok(()),
         };
         // Projectile.onHitBlock: BlockState.onProjectileHit, for every
-        // projectile (a wind charge out of the world's top has no face).
+        // projectile (one out of the world's top hit no block and has no face).
         if let Hit::Block { pos, face, .. } = hit
             && face != [0; 3]
         {
@@ -258,8 +258,10 @@ impl Game<'_> {
         }
         let atp = [at.x, at.y, at.z];
         // Projectile.onHit: the landing is heard, as the shooter's, even in
-        // the turn of the player it hit.
-        self.projectile_landed_by(p.id, p.owner, p.guest, atp);
+        // the turn of the player it hit. `killFromHeight` lands on nothing.
+        if !matches!(hit, Hit::Block { face, .. } if face == [0; 3]) {
+            self.projectile_landed_by(p.id, p.owner, p.guest, atp);
+        }
         // Both fireballs keep the `fireball` damage kind. The scoped
         // projectile attack carries their actual class.
         let source_kind = self.projectile_damage_kind(p);

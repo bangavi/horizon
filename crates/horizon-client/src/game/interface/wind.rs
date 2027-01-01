@@ -261,8 +261,8 @@ pub(super) fn reverse(p: &mut Projectile) {
         false,
     );
 }
-/// `AbstractWindCharge.tick`: a charge whose block Y is above the level's
-/// `getMaxY() + 30` bursts where it is, whatever it would have met. `shape`
+/// `AbstractHurtingProjectile.killIfTooHigh`: a projectile whose block Y is above
+/// the level's `getMaxY() + 30` does not fly on (`killFromHeight`). `shape`
 /// is the level's own height, not the chunks' widened column
 /// (`LevelShape::max_y` is `getMaxY() + 1`), and `getBlockY` is
 /// `floor(y)`, so `floor(y) > getMaxY() + 30` is `y >= max_y + 30`.
@@ -486,7 +486,7 @@ impl Game<'_> {
         }
         self.drop_no_physics_stands(&again.kind, &mut targets);
         let border = Some(self.border.bounds());
-        let (mut keep, mut hit) = {
+        let (keep, hit) = {
             let w = self.mob_world_base(&[]);
             again.tick(&super::creatures::ProjWorld {
                 w: &w,
@@ -497,18 +497,6 @@ impl Game<'_> {
         // The first run of this tick already gave these.
         again.take_shoot_event();
         again.bubble_surfaces.clear();
-        // AbstractWindCharge.tick: above the world's top it bursts.
-        if keep
-            && !matches!(again.kind, ProjectileKind::EnderPearl)
-            && above_the_top(self.world.shape, again.position.y)
-        {
-            keep = false;
-            hit = Hit::Block {
-                pos: [0; 3],
-                at: again.position,
-                face: [0; 3],
-            };
-        }
         if keep {
             self.add_projectile(again.clone());
         }

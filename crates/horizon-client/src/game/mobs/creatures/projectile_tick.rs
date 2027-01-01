@@ -402,6 +402,27 @@ impl Game<'_> {
                         keep_flags[i] = false;
                         return;
                     }
+                    // AbstractHurtingProjectile.killIfTooHigh, before the move: a large
+                    // fireball, a wither skull and a wind charge burst where they are
+                    // (`killFromHeight`), the others only go.
+                    if p.is_hurting() && super::wind::above_the_top(self.world.shape, p.position.y)
+                    {
+                        keep_flags[i] = false;
+                        if !matches!(
+                            p.kind,
+                            ProjectileKind::SmallFireball | ProjectileKind::DragonFireball
+                        ) {
+                            hits.push((
+                                p.clone(),
+                                Hit::Block {
+                                    pos: [0; 3],
+                                    at: p.position,
+                                    face: [0; 3],
+                                },
+                            ));
+                        }
+                        return;
+                    }
                     // The projectile as it was, to fly on if a mod cancels its impact.
                     let before = (hear && !p.stuck).then(|| p.clone());
                     let wind_before = vehicle_winds.before(p, &self.crystals);
@@ -587,19 +608,6 @@ impl Game<'_> {
                         if first {
                             deflections.push((id, [at.x, at.y, at.z]));
                         }
-                        return;
-                    }
-                    // AbstractWindCharge.tick: out of the world's top it bursts.
-                    if wind && keep && super::wind::above_the_top(self.world.shape, p.position.y) {
-                        hits.push((
-                            p.clone(),
-                            Hit::Block {
-                                pos: [0; 3],
-                                at: p.position,
-                                face: [0; 3],
-                            },
-                        ));
-                        keep_flags[i] = false;
                         return;
                     }
                     vehicle_winds.met(p.id, wind_before, hit, &self.crystals);

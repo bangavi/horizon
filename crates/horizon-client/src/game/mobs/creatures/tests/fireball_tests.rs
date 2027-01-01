@@ -2,7 +2,7 @@
 use crate::game::Game;
 use crate::game::minecarts::{CartKind, Minecart};
 use crate::game::native_entity_refs::tests::with_game;
-use horizon_client::chunk::Chunk;
+use horizon_client::chunk::{Chunk, LevelShape};
 use horizon_client::mobs::{Mob, Who};
 use horizon_client::projectiles::{Hit, Projectile, ProjectileKind};
 use horizon_core::geometry::Vec3;
@@ -62,6 +62,43 @@ fn a_snowball_turns_a_ghast_fireball() {
         let v = left[0].velocity;
         assert!(v.x.abs() < 1e-3 && v.y.abs() < 1e-3, "{v:?}");
         assert!((v.z - 1.045).abs() < 1e-3, "{v:?}");
+    });
+}
+
+/// `AbstractHurtingProjectile.killIfTooHigh`: with its block Y above `getMaxY() + 30`
+/// (349 in the Overworld) before the move, a large fireball or a wither skull bursts
+/// where it is and the other kinds vanish.
+#[test]
+#[ignore = "daily"]
+fn fireballs_and_skulls_end_above_the_world() {
+    with_game(|game| {
+        game.world.shape = LevelShape::OVERWORLD;
+        game.audio.capture = Some(Vec::new());
+        let large = ProjectileKind::LargeFireball { power: 1 };
+        let skull = ProjectileKind::WitherSkull { dangerous: false };
+        let up = |kind, x, y, z| {
+            let mut p = Projectile::new(kind, Vec3::new(x, y, z), None);
+            p.velocity = Vec3::new(0.0, 1.0, 0.0);
+            p
+        };
+        let ids = tick_in_the_air(
+            game,
+            vec![
+                up(large.clone(), 2.5, 350.0, 2.5),
+                up(skull, 2.5, 350.5, 13.5),
+                up(ProjectileKind::SmallFireball, 8.5, 350.5, 8.5),
+                up(ProjectileKind::DragonFireball, 13.5, 350.5, 2.5),
+                // It crosses the height in this tick, so it ends in the next one.
+                up(large, 13.5, 349.5, 13.5),
+            ],
+        );
+        let left: Vec<_> = game.creatures.projectiles.iter().map(|p| p.id).collect();
+        assert_eq!(left, [ids[4]]);
+        let blasts: Vec<_> = (game.audio.capture.take().unwrap().into_iter())
+            .filter(|s| s.event == "minecraft:entity.generic.explode")
+            .map(|s| s.position)
+            .collect();
+        assert_eq!(blasts, [[2.5, 350.0, 2.5], [2.5, 350.5, 13.5]]);
     });
 }
 
