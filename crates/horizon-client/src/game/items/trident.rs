@@ -558,7 +558,8 @@ impl Game<'_> {
                 && t.owner_uuid == self.player_uuid_of(t.guest)
                 && !self.player_projectile_allowed(t.guest, conn));
         let shooter = self.player_attacker(t.guest);
-        let from = [t.previous.x, t.previous.y, t.previous.z];
+        // `DamageSource.getSourcePosition`: where it hit.
+        let from = [t.position.x, t.position.y, t.position.z];
         self.guest_hit_by(conn, |g| {
             g.with_attack(attack, |g| {
                 g.combat.refuse_player_hit = refused;

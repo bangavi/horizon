@@ -492,3 +492,36 @@ fn a_projectile_pushes_a_player_along_its_flight() {
         });
     }
 }
+
+/// `LivingEntity.applyItemBlocking` takes the angle to `DamageSource.getSourcePosition`, where
+/// the arrow hit (`AbstractArrow.stepMoveAndHit` moves it there first), not where its tick began.
+#[test]
+#[ignore = "daily"]
+fn a_shield_blocks_by_where_the_arrow_hit() {
+    // The player faces +z from z = 5: one arrow crosses to behind them, one to the front.
+    for (start, end, health_lost) in [(5.5, 4.7, true), (4.5, 5.3, false)] {
+        with_guests(|game| {
+            place_host_victim(game, true);
+            let at = Vec3::new(7.4, 65.0, end);
+            let arrow = ProjectileKind::Arrow {
+                base_damage: 2.0,
+                critical: false,
+                effect: None,
+            };
+            let mut shot = Projectile::new(arrow, at, None);
+            shot.id = 101;
+            shot.previous = Vec3::new(5.0, 65.0, start);
+            shot.velocity = Vec3::new(2.4, 0.0, end - start);
+            game.projectile_hit(
+                &shot,
+                horizon_client::projectiles::Hit::Entity {
+                    who: Who::Player,
+                    at,
+                },
+            )
+            .unwrap();
+            let host = game.player.as_ref().unwrap();
+            assert_eq!(host.health.health() < 20.0, health_lost);
+        });
+    }
+}

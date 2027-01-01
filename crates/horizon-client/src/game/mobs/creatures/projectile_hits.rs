@@ -64,7 +64,7 @@ impl Game<'_> {
             Hit::Entity {
                 who: Who::Player, ..
             } => {
-                let from = [p.previous.x, p.previous.y, p.previous.z];
+                let from = p.hit_source_position();
                 let refused = self.combat.refuse_player_hit || self.own_projectile_refused(p);
                 let saved = std::mem::replace(&mut self.combat.refuse_player_hit, refused);
                 self.mob_hits_player(amount, from, "minecraft:thrown");
@@ -94,11 +94,7 @@ impl Game<'_> {
         // friendly fire before the zero-damage contact.
         let refused = refused || self.own_projectile_refused(p);
         let saved = std::mem::replace(&mut self.combat.refuse_player_hit, refused);
-        self.mob_hits_player(
-            0.0,
-            [p.previous.x, p.previous.y, p.previous.z],
-            "minecraft:thrown",
-        );
+        self.mob_hits_player(0.0, p.hit_source_position(), "minecraft:thrown");
         self.combat.refuse_player_hit = saved;
     }
     /// A pearl that lands here whose thrower, the player `uuid`, another region holds: it lands here, and takes
