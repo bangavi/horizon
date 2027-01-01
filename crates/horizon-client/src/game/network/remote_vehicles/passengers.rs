@@ -178,6 +178,9 @@ impl Game<'_> {
         // Also when a passenger of the player's own vehicle moved to this one.
         if let Some(r) = self.remote.as_mut() {
             r.refresh_passenger_index();
+            if aboard {
+                r.removed_player_vehicle = None;
+            }
         }
         if aboard {
             // The seat places the player now: an unsent move of a client mod's is gone.

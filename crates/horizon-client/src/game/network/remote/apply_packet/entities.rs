@@ -3,6 +3,9 @@ use mod_api::ClientEntityLeaveReason;
 
 impl Game<'_> {
     pub(super) fn apply_add_entity_packet(&mut self, p: &play::AddEntity) {
+        if let Some(r) = self.remote.as_mut() {
+            r.removed_player_vehicle = r.removed_player_vehicle.filter(|&id| id != p.id);
+        }
         let kind = self
             .remote
             .as_ref()
@@ -164,7 +167,30 @@ impl Game<'_> {
 
     pub(super) fn apply_remove_entities_packet(&mut self, p: &play::RemoveEntities) {
         self.tell_client_entities_leave(&p.ids, ClientEntityLeaveReason::Removed);
+        self.note_removed_player_vehicle(&p.ids);
         self.drop_remote_entities(&p.ids);
+    }
+
+    /// `handleRemoveEntities`: remembers the removed entity that has this player as an indirect
+    /// passenger. Each removal ends the rides on it before the next id.
+    fn note_removed_player_vehicle(&mut self, ids: &[i32]) {
+        let Some(r) = self.remote.as_mut() else {
+            return;
+        };
+        let mut vehicles: Vec<u32> = self.riding.into_iter().collect();
+        while let Some(seat) = vehicles
+            .last()
+            .and_then(|vehicle| r.passenger_vehicles.get(vehicle))
+            .filter(|seat| !vehicles.contains(&seat.vehicle))
+        {
+            vehicles.push(seat.vehicle);
+        }
+        for &id in ids {
+            if let Some(at) = vehicles.iter().position(|&vehicle| vehicle == id as u32) {
+                r.removed_player_vehicle = Some(id);
+                vehicles.truncate(at);
+            }
+        }
     }
 
     pub(super) fn apply_move_entity_packet(&mut self, m: &play::MoveEntity) {
@@ -226,6 +252,10 @@ impl Game<'_> {
     pub(super) fn apply_teleport_entity_packet(&mut self, p: &play::TeleportEntity) {
         use crate::game::entity::{Entity as _, with_entity};
         if !self.client_packet_entity_exists(p.id) {
+            let removed = self.remote.as_ref().and_then(|r| r.removed_player_vehicle);
+            if removed == Some(p.id) {
+                self.teleport_player_as_vehicle(p);
+            }
             return;
         }
         // PositionMoveRotation.of: where the entity is heading and its own motion.

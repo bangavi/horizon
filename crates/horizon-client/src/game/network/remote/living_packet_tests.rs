@@ -293,3 +293,69 @@ fn equipment_sent_for_the_own_player_goes_into_its_slots() {
         }
     });
 }
+
+/// `ClientPacketListener.removedPlayerVehicleId`: once the vehicle under the player is removed,
+/// a teleport of it moves the player, until the vehicle is added again.
+#[test]
+#[ignore = "daily"]
+fn a_teleport_of_a_removed_vehicle_moves_its_rider() {
+    with_client_game(|game| {
+        let _server = logged_client(game);
+        game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 64.0, 0.5)).unwrap());
+        let at = [0.5, 63.0, 0.5];
+        game.spawn_entity(60, 60, "minecraft:pig", at, [0.0; 3]);
+        game.spawn_entity(61, 61, "minecraft:pig", at, [0.0; 3]);
+        let teleport = |game: &mut Game<'_>, id: i32, x: f64| {
+            game.handle_packet(C::TeleportEntity(play::TeleportEntity {
+                id,
+                position: [x, 70.0, 0.5],
+                delta: [0.0; 3],
+                yaw: 90.0,
+                pitch: 10.0,
+                relatives: 0,
+                on_ground: false,
+            }))
+            .unwrap();
+            game.player.as_ref().unwrap().position
+        };
+        game.handle_packet(C::SetPassengers(play::SetPassengers {
+            vehicle: 60,
+            passengers: vec![7],
+        }))
+        .unwrap();
+        assert_eq!(game.riding, Some(60));
+        game.handle_packet(C::RemoveEntities(play::RemoveEntities {
+            ids: vec![61, 60],
+        }))
+        .unwrap();
+        assert_eq!(game.riding, None);
+
+        let before = game.player.as_ref().unwrap().position;
+        assert_eq!(teleport(game, 61, 200.5), before, "not the vehicle");
+        assert_eq!(teleport(game, 60, 300.5), Vec3::new(300.5, 70.0, 0.5));
+        assert_eq!((game.yaw, game.pitch), (90.0, 10.0));
+        let pig = game
+            .remote
+            .as_ref()
+            .unwrap()
+            .builtin
+            .get("minecraft:entity_type")
+            .unwrap()
+            .id("minecraft:pig")
+            .unwrap();
+        game.handle_packet(C::AddEntity(play::AddEntity {
+            id: 60,
+            uuid: 60,
+            kind: pig,
+            position: [300.5, 70.0, 0.5],
+            velocity: [0.0; 3],
+            pitch: 0,
+            yaw: 0,
+            head_yaw: 0,
+            data: 0,
+        }))
+        .unwrap();
+        let before = game.player.as_ref().unwrap().position;
+        assert_eq!(teleport(game, 60, 310.5), before, "the vehicle is back");
+    });
+}

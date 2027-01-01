@@ -108,6 +108,38 @@ impl Game<'_> {
         true
     }
 
+    /// `ClientPacketListener.handleTeleportEntity` for a vehicle removed with this player on it
+    /// (`removedPlayerVehicleId`): the player takes the teleport, and the server gets no answer.
+    pub(in crate::game) fn teleport_player_as_vehicle(&mut self, p: &play::TeleportEntity) {
+        let Some(player) = self.player.as_mut() else {
+            return;
+        };
+        let current = player.position;
+        let from = pose(current, self.yaw, self.pitch);
+        let to = absolute(from, p);
+        player.velocity = horizon_client::player_sync::relative_velocity(
+            player.velocity,
+            (from.yaw, from.pitch),
+            (to.yaw, to.pitch),
+            p.relatives,
+            p.delta,
+        );
+        player.position = point(to);
+        self.drop_local_position_base();
+        entity_section_steps::player_teleport(self, true, current, point(to));
+        // setOldPosAndRot: the old pose takes the same change.
+        if !self.replay.playing() {
+            let old = pose(self.previous_position, self.yaw, self.pitch);
+            self.previous_position = point(absolute(old, p));
+        }
+        if let Some(m) = self.player_model.as_mut() {
+            let old = absolute(pose(current, m.previous_yaw, m.previous_head_pitch), p);
+            (m.previous_yaw, m.previous_head_pitch) = (old.yaw, old.pitch);
+            (m.yaw, m.head_pitch) = (to.yaw, to.pitch);
+        }
+        (self.yaw, self.pitch) = (to.yaw, to.pitch);
+    }
+
     /// `ClientPacketListener.setValuesFromPositionPacket`: true for a snap,
     /// when the caller must immediately seat the rider and answer. A snap
     /// does not cancel an in-flight interpolation; the reply keeps its target.

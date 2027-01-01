@@ -789,6 +789,9 @@ pub(super) struct Remote {
     tick_water_fx: Vec<horizon_client::mobs::MobEvent>,
     /// Complete network riding graph, including invisible plugin seat entities.
     pub(super) passenger_vehicles: HashMap<u32, PassengerSeat>,
+    /// `ClientPacketListener.removedPlayerVehicleId`: the vehicle that was removed with this
+    /// player on it, whose teleports move the player until it is back.
+    pub(super) removed_player_vehicle: Option<i32>,
     pub(super) lerps: HashMap<i32, Lerp>,
     /// The minecarts the server moves with `ClientboundMoveMinecartPacket`
     /// (`NewMinecartBehavior`), which have no interpolation handler.

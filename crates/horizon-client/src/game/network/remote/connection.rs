@@ -679,6 +679,7 @@ impl Game<'_> {
             tick_rain: Vec::new(),
             tick_standings: Vec::new(),
             tick_water_fx: Vec::new(),
+            removed_player_vehicle: None,
             passenger_vehicles: HashMap::new(),
             lerps: HashMap::new(),
             cart_lerps: HashMap::new(),

@@ -6,3 +6,4 @@ horizon-client game::remote::living_packet_tests::a_silent_or_unknown_pickup_mak
 horizon-client game::remote::living_packet_tests::a_teleport_sets_the_motion_and_adds_relative_angles lib daily resources
 horizon-client game::remote::living_packet_tests::the_creative_screen_keeps_its_cursor_item lib daily resources
 horizon-client game::remote::living_packet_tests::equipment_sent_for_the_own_player_goes_into_its_slots lib daily resources
+horizon-client game::remote::living_packet_tests::a_teleport_of_a_removed_vehicle_moves_its_rider lib daily resources

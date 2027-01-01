@@ -84,6 +84,7 @@ impl Game<'_> {
             r.levels.clone_from(&p.levels);
             r.enforces_secure_chat = p.enforces_secure_chat;
             r.entity_id = p.player_id;
+            r.removed_player_vehicle = None;
             r.local_entity_silent = false;
             // handleLogin: the new LocalPlayer is the camera.
             r.camera = None;
