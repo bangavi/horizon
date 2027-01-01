@@ -63,9 +63,11 @@ pub(super) fn layers_into(m: &Mob, age: f32, worn: &WornArmor, v: &mut Vec<Layer
             if !m.is_baby() {
                 body_equipment(m, worn, "wolf_armor#main", v);
             }
-            if !m.is_baby() && m.extra.body_id() == Some("minecraft:wolf_armor") {
-                let left = (crate::mobs::WOLF_ARMOR_DURABILITY - m.extra.body_damage()) as f32
-                    / crate::mobs::WOLF_ARMOR_DURABILITY as f32;
+            if !m.is_baby()
+                && m.extra.body_id() == Some("minecraft:wolf_armor")
+                && let Some(max) = crate::mobs::wolf::armor_max_damage(m)
+            {
+                let left = (max - m.extra.body_damage()) as f32 / max as f32;
                 let crack = [(0.32, "high"), (0.69, "medium"), (0.95, "low")]
                     .iter()
                     .find(|(t, _)| left < *t);

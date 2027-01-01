@@ -465,12 +465,12 @@ impl Game<'_> {
                     && m.extra.sitting
                     && m.extra.body_id().is_some()
                     && m.extra.body_damage() > 0
+                    && horizon_client::mobs::wolf::armor_max_damage(m).is_some()
                     && !wolf_collar_dye =>
             {
-                m.extra.set_body_damage(
-                    m.extra.body_damage()
-                        - (horizon_client::mobs::WOLF_ARMOR_DURABILITY as f32 * 0.125) as i32,
-                );
+                let max = horizon_client::mobs::wolf::armor_max_damage(m).unwrap_or(0);
+                m.extra
+                    .set_body_damage(m.extra.body_damage() - (max as f32 * 0.125) as i32);
                 consume = true;
                 eat = Some(("item.wolf_armor.repair", 1.0, 1.0));
             }

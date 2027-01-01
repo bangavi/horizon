@@ -31,12 +31,31 @@ pub fn wears_body(m: &Mob, absorbed: bool) -> bool {
     m.species() == Species::Wolf && !absorbed && m.extra.body_id() == Some("minecraft:wolf_armor")
 }
 
+/// `ItemStack.getMaxDamage` of the wolf armour worn, from its own `max_damage`
+/// else the item's; none when the piece isn't `isDamageableItem`.
+pub fn armor_max_damage(m: &Mob) -> Option<i32> {
+    let data = m.extra.body_stack()?.data();
+    let own = |id| data.and_then(|data| data.other(id));
+    if own("!minecraft:max_damage").is_some()
+        || own("!minecraft:damage").is_some()
+        || own("minecraft:unbreakable").is_some()
+    {
+        return None;
+    }
+    let max = own("minecraft:max_damage").and_then(horizon_items::properties::component_int);
+    Some(max.unwrap_or(WOLF_ARMOR_DURABILITY))
+}
+
 /// The `Wolf.hurtArmor` wear of a hit the armour did not take:
 /// `(int)Math.max(1.0F, damage / 4.0F)`. `doHurtEquipment` only wears the
 /// stack: the crack sound and scutes belong to `Wolf.actuallyHurt`'s
 /// absorbed branch alone.
 pub fn wear_body(m: &mut Mob, damage: f32) {
-    wear(m, ((damage / 4.0).max(1.0)) as i32, false);
+    // `Equippable.damageOnHurt`, which wolf armour has by default.
+    let worn = m.extra.body_stack();
+    if worn.is_some_and(|stack| crate::item_sync::damage_on_hurt(stack, true)) {
+        wear(m, ((damage / 4.0).max(1.0)) as i32, false);
+    }
 }
 
 /// `Wolf.actuallyHurt`: the armor loses `ceil(damage)` durability, cracks at
@@ -51,8 +70,11 @@ pub fn hurt_armor(m: &mut Mob, damage: f32) {
 /// whether a crackiness step plays the crack sound and scutes, which only
 /// `Wolf.actuallyHurt` checks.
 fn wear(m: &mut Mob, amount: i32, cracks: bool) {
+    let Some(max) = armor_max_damage(m) else {
+        return;
+    };
     let crack = |lost: i32| {
-        let left = (WOLF_ARMOR_DURABILITY - lost) as f32 / WOLF_ARMOR_DURABILITY as f32;
+        let left = (max - lost) as f32 / max as f32;
         [0.95_f32, 0.69, 0.32].iter().filter(|t| left < **t).count()
     };
     let before = m.extra.body_damage();
@@ -60,7 +82,7 @@ fn wear(m: &mut Mob, amount: i32, cracks: bool) {
     // amount past the cap, now absorbed since `generic` bypasses nothing)
     // must break the piece, not overflow `before + amount`.
     let after = before.saturating_add(amount);
-    let broken = after >= WOLF_ARMOR_DURABILITY;
+    let broken = after >= max;
     // `Wolf.actuallyHurt` reads the crackiness again off the slot after
     // `hurtAndBreak`: a piece this hit broke is gone, and an empty slot reads
     // `Crackiness.NONE`.

@@ -106,6 +106,37 @@ fn body_armor_guards_and_break_event_are_preserved() {
     });
 }
 
+/// `doHurtEquipment` reads the worn stack: any item wears once it has its own `equippable` and
+/// `max_damage`, and breaks at that maximum.
+#[test]
+#[ignore = "daily"]
+fn body_armor_wears_by_the_stacks_own_components() {
+    use horizon_client::mobs::Mob;
+    use horizon_core::{equipment_slot::EquipmentSlot, geometry::Vec3, nbt::Tag};
+    with_game(|game| {
+        let kind = game.res.mob_types().get("minecraft:horse").unwrap().clone();
+        game.mobs.push(Mob::new(21, kind, Vec3::ZERO, 0.0));
+        let mut stick = ItemStack::new("minecraft:stick", 1);
+        let data = stick.data_mut();
+        data.set_other(
+            "minecraft:equippable",
+            Some(Tag::compound([("slot", Tag::String("body".into()))])),
+        );
+        data.set_other("minecraft:max_damage", Some(Tag::Int(2)));
+        data.set_other("minecraft:damage", Some(Tag::Int(0)));
+        game.mobs[0].set_equipment_stack(EquipmentSlot::Body as usize, Some(stick));
+        for left in [Some(1), None] {
+            game.hurt_mob_armor(
+                21,
+                4.0,
+                &horizon_client::health::NO_ATTACK.player_source("minecraft:generic", 0),
+            );
+            let worn = game.mobs[0].item_by_slot(EquipmentSlot::Body);
+            assert_eq!(worn.map(|stack| stack.damage), left);
+        }
+    });
+}
+
 #[test]
 #[ignore = "daily"]
 fn sun_protection_uses_mob_draw_and_broadcasts_break() {

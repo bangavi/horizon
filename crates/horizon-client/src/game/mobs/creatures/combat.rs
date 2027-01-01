@@ -95,23 +95,20 @@ impl Game<'_> {
         let at = [m.position.x, m.position.y, m.position.z];
         let amount = ((damage / 4.0) as u32).max(1);
         let name = source.damage_type;
-        // A piece's maximum, or none when it may not lose durability at all.
-        // `doHurtEquipment` starts from the item's `equippable` component
+        // Whether a piece may lose durability at all. `doHurtEquipment` starts
+        // from the stack's `equippable` component
         // (`Equippable equippable = item.get(DataComponents.EQUIPPABLE)`), so a
         // damageable item with no such component — a sword put in a horse's body
         // slot by `/item replace` — never wears; `equip_damage_on_hurt` alone
         // cannot say that, since it defaults to true when the component is absent.
-        fn wearable(me: &Game<'_>, stack: &ItemStack, name: &str) -> Option<u32> {
-            let info = me.res.items().get(&stack.item)?;
-            if info.equip_slot.is_none()
-                || !horizon_client::item_sync::damage_on_hurt(stack, info.equip_damage_on_hurt)
-                || info.max_damage == 0
-                || !horizon_client::stations::is_damageable(me.res.items(), stack)
-                || !me.stack_can_be_hurt_by(stack, name).unwrap_or(true)
-            {
-                return None;
-            }
-            Some(info.max_damage)
+        fn wearable(me: &Game<'_>, stack: &ItemStack, name: &str) -> bool {
+            let items = me.res.items();
+            items.get(&stack.item).is_some_and(|info| {
+                horizon_client::item_sync::equippable_slot(stack, items).is_some()
+                    && horizon_client::item_sync::damage_on_hurt(stack, info.equip_damage_on_hurt)
+                    && horizon_client::stations::is_damageable(items, stack)
+                    && me.stack_can_be_hurt_by(stack, name).unwrap_or(true)
+            })
         }
         let Some(body) = self
             .mobs
@@ -121,7 +118,7 @@ impl Game<'_> {
         else {
             return;
         };
-        if wearable(self, &body, name).is_none() {
+        if !wearable(self, &body, name) {
             return;
         }
         // ArmorHurtEvent for a mob's body armor.

@@ -69,6 +69,40 @@ fn a_thorns_hit_wears_the_body_piece_it_does_not_absorb() {
     );
 }
 
+/// `ItemStack.isDamageableItem`, `getMaxDamage` and `Equippable.damageOnHurt` are the worn
+/// stack's: a piece with 10 points breaks at 10, an unbreakable one takes hits without wear,
+/// and one whose `equippable` says so only wears when it absorbs.
+#[test]
+fn a_worn_stacks_own_components_decide_its_wear() {
+    use horizon_core::nbt::Tag;
+    let mut test_level = crate::health::TestLevel::new(0);
+    let level = &mut test_level.level();
+    let mut hit = |component: &str, value: Tag, source: Damage| {
+        let mut m = wolf();
+        let mut armor = m.extra.body_stack().unwrap().clone();
+        armor.data_mut().set_other(component, Some(value));
+        m.extra.set_body_stack(Some(armor));
+        assert!(m.damage(level, 10.0, source));
+        m.extra.body_stack().map(|stack| stack.damage)
+    };
+    let absorbed = || Damage::of(DamageKind::MobAttack);
+    assert_eq!(hit("minecraft:max_damage", Tag::Int(10), absorbed()), None);
+    assert_eq!(
+        hit("minecraft:max_damage", Tag::Int(11), absorbed()),
+        Some(10)
+    );
+    let unit = Tag::compound([] as [(&str, Tag); 0]);
+    assert_eq!(hit("minecraft:unbreakable", unit, absorbed()), Some(0));
+    let unhurt = || {
+        Tag::compound([
+            ("slot", Tag::String("body".into())),
+            ("damage_on_hurt", Tag::Byte(0)),
+        ])
+    };
+    assert_eq!(hit("minecraft:equippable", unhurt(), thorns()), Some(0));
+    assert_eq!(hit("minecraft:equippable", unhurt(), absorbed()), Some(10));
+}
+
 /// The wear a hit owes is on the piece before the next hit reads the slot:
 /// 60 of 64 points and a thorns hit's six break it, so the bigger hit that
 /// follows in the same tick — inside the hurt cooldown, it only adds the
