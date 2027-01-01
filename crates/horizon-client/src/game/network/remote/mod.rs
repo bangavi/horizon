@@ -2967,6 +2967,8 @@ mod relative_teleport_tests;
 
 #[cfg(test)]
 mod death_confirm_tests;
+#[cfg(test)]
+mod living_packet_tests;
 
 #[cfg(test)]
 pub(crate) mod tests;

@@ -203,9 +203,11 @@ impl Game<'_> {
         if let Some(slot) = horizon_client::mobs::item_break::equipment_break_slot(p.event) {
             self.remote_equipment_break(p.id, slot);
         }
-        // EntityEvent.DEATH: start the death animation.
+        // LivingEntity.handleEntityEvent 3: start the death animation. A
+        // player dies by its synced health alone.
         if p.event == 3
             && let Some(m) = self.mob_index.get_mut(&mut self.mobs, p.id as u32)
+            && &*m.kind.id != "minecraft:player"
         {
             m.health = 0.0;
         }

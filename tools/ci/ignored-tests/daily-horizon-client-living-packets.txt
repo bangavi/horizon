@@ -1,0 +1,2 @@
+# A server's packets about living entities: the death event, synced health and pickups.
+horizon-client game::remote::living_packet_tests::the_death_event_kills_a_mob_but_not_another_player lib daily resources
