@@ -2,3 +2,4 @@
 horizon-client game::remote::living_packet_tests::the_death_event_kills_a_mob_but_not_another_player lib daily resources
 horizon-client game::remote::living_packet_tests::health_already_in_the_players_data_does_not_hurt_it_again lib daily resources
 horizon-client game::remote::living_packet_tests::health_in_the_players_data_first_still_dies_and_revives lib daily resources
+horizon-client game::remote::living_packet_tests::a_silent_or_unknown_pickup_makes_no_sound lib daily resources

@@ -109,3 +109,57 @@ fn health_in_the_players_data_first_still_dies_and_revives() {
         assert_eq!(hurt_state(game).0, 5.0);
     });
 }
+
+/// `ClientPacketListener.handleTakeItemEntity` plays the pickup sound at the taken entity, and
+/// only when this client knows that entity and neither it nor its collector `isSilent`.
+#[test]
+#[ignore = "daily"]
+fn a_silent_or_unknown_pickup_makes_no_sound() {
+    with_client_game(|game| {
+        let _server = logged_client(game);
+        game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 64.0, 0.5)).unwrap());
+        let silence = |game: &mut Game<'_>, id: i32, silent: bool| {
+            game.handle_packet(C::SetEntityData(play::SetEntityData {
+                id,
+                values: vec![(4, serializer::BOOLEAN, Value::Bool(silent))],
+            }))
+            .unwrap();
+        };
+        let heard = |game: &mut Game<'_>, item: i32| {
+            game.audio.capture = Some(Vec::new());
+            game.handle_packet(C::TakeItemEntity(play::TakeItemEntity {
+                item,
+                player: 7,
+                amount: 1,
+            }))
+            .unwrap();
+            let sounds = game.audio.capture.take().unwrap();
+            sounds
+                .into_iter()
+                .filter(|s| s.event == "minecraft:entity.experience_orb.pickup")
+                .map(|s| s.position)
+                .collect::<Vec<_>>()
+        };
+        // An orb stays after a pickup, so one serves every case.
+        let at = [3.0, 64.0, 3.0];
+        game.spawn_entity(40, 40, "minecraft:experience_orb", at, [0.0; 3]);
+        assert_eq!(heard(game, 40), [at]);
+        silence(game, 40, true);
+        assert!(heard(game, 40).is_empty(), "a silent orb");
+        silence(game, 40, false);
+        silence(game, 7, true);
+        assert!(heard(game, 40).is_empty(), "a silent collector");
+        silence(game, 7, false);
+        assert_eq!(heard(game, 40), [at]);
+
+        game.audio.capture = Some(Vec::new());
+        game.handle_packet(C::TakeItemEntity(play::TakeItemEntity {
+            item: 99,
+            player: 7,
+            amount: 1,
+        }))
+        .unwrap();
+        let sounds = game.audio.capture.take().unwrap();
+        assert!(sounds.is_empty(), "an entity this client doesn't know");
+    });
+}

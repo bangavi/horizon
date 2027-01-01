@@ -430,7 +430,8 @@ impl Game<'_> {
         }
         // ClientPacketListener.handleTakeItemEntity: the pickup sound at
         // the orb, item or arrow, whoever collects it (the server sends
-        // none); an entity this client doesn't track sounds at this player.
+        // none). An entity this client doesn't track makes none, and neither
+        // does a silent one or a silent collector (Entity.isSilent).
         let orb_at = self
             .orbs
             .iter()
@@ -452,19 +453,21 @@ impl Game<'_> {
         let at = match (item, shot) {
             (Some(d), _) => Some([d.position.x, d.position.y, d.position.z]),
             (None, Some(s)) => Some([s.x, s.y, s.z]),
-            (None, None)
-                if self
-                    .remote
-                    .as_ref()
-                    .is_some_and(|r| r.entity_id == p.player) =>
-            {
-                self.eye_position()
-            }
-            (None, None) => None,
+            // Any other tracked entity, such as an item whose stack is still to come.
+            (None, None) => self
+                .remote
+                .as_ref()
+                .filter(|r| !r.discarded.contains(&p.item))
+                .and_then(|r| r.entities.get(&p.item))
+                .map(|t| t.position),
         };
+        let audible = !self.remote.as_ref().is_some_and(|r| {
+            let silent = |id: i32| r.entities.get(&id).is_some_and(|t| t.silent);
+            silent(p.item) || silent(p.player) || (r.entity_id == p.player && r.local_entity_silent)
+        });
         // `ClientPacketListener.random`, the listener's own stream: a
         // pickup pitch is never a draw of the level's.
-        if let Some(o) = orb_at {
+        if let Some(o) = orb_at.filter(|_| audible) {
             let mut r = horizon_client::random_source::create();
             let pitch = (r.next_float() - r.next_float()) * 0.35 + 0.9;
             self.audio.play(
@@ -473,7 +476,7 @@ impl Game<'_> {
                 0.1,
                 pitch,
             );
-        } else if let Some(at) = at {
+        } else if let Some(at) = at.filter(|_| audible) {
             let mut r = horizon_client::random_source::create();
             let pitch = (r.next_float() - r.next_float()) * 1.4 + 2.0;
             self.audio
