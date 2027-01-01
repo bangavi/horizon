@@ -862,9 +862,6 @@ impl Game<'_> {
         let Some(slot) = Slot::from_name(equippable.slot).filter(|_| dispensable) else {
             return false;
         };
-        // Equippable.equipSound defaults to the generic armour sound.
-        let sound = horizon_client::item_sync::equip_sound(stack, self.items())
-            .or_else(|| Some("minecraft:item.armor.equip_generic".into()));
         let front = offset(pos, facing);
         let one = ItemStack {
             count: 1,
@@ -983,8 +980,8 @@ impl Game<'_> {
             stack.count -= 1;
         }
         // setItemSlot: onEquipItem plays the equip sound and the equip event.
-        let hook_stack = one.clone();
-        let (at, sound, source) = match target {
+        let worn = one.clone();
+        let (id, at, source) = match target {
             Target::Guest(conn) => {
                 // The guest's own turn: their state in place, so the slot, the
                 // sound, the game event and the equipment sync run as for the host.
@@ -1016,13 +1013,12 @@ impl Game<'_> {
                 return true;
             }
             Target::Stand(i) => {
-                let sound = self.mod_equip_sound(&hook_stack, slot.name(), sound);
                 let stand = &mut self.armor_stands[i];
                 if let Some(s) = slot.stand_index() {
                     stand.equipment[s] = Some(one);
                 }
                 // An armor stand's `getSoundSource()`: Entity's NEUTRAL.
-                (Some(stand.position), sound, SoundSource::Neutral)
+                (stand.id, stand.position, SoundSource::Neutral)
             }
             Target::Mob(i) => {
                 let m = &mut self.mobs[i];
@@ -1031,32 +1027,11 @@ impl Game<'_> {
                 // whatever kills the mob), then `setPersistenceRequired`.
                 horizon_client::mobs::finalize::set_drop_chance(m, slot as usize, 2.0);
                 m.persistent = true;
-                let silent = m.silent;
-                let at = m.position;
-                let source = m.sound_source();
-                let sound = if silent {
-                    None
-                } else {
-                    equip_sound(m, slot, sound)
-                };
-                let sound = self.mod_equip_sound(&hook_stack, slot.name(), sound);
-                (Some(at), sound, source)
+                // HOSTILE for a zombie or skeleton.
+                (m.id, m.position, m.sound_source())
             }
         };
-        if let Some(at) = at {
-            // `onEquipItem` plays the equip sound on the wearer's own source:
-            // HOSTILE for a zombie or skeleton, NEUTRAL for a stand.
-            if let Some(sound) = sound {
-                self.audio
-                    .play_on(source.index(), &sound, Some([at.x, at.y, at.z]), 1.0, 1.0);
-            }
-            let who = match target {
-                Target::Mob(i) => Some(horizon_client::mobs::Who::Mob(self.mobs[i].id)),
-                Target::Player | Target::Guest(_) | Target::Stand(_) => None,
-            };
-            let ctx = self.who_context(who, None);
-            self.post_game_event("minecraft:equip", [at.x, at.y, at.z], ctx);
-        }
+        self.living_on_equip(id, at, source, slot as usize, Some(&worn));
         self.native_block_dispense_armor(
             self.dim.id(),
             [pos.0, pos.1, pos.2],

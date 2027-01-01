@@ -1277,6 +1277,10 @@ fn a_dispensed_equip_sound_plays_on_the_wearers_source() {
         let stands = vec![Tag::String("armor_stand".into())];
         let helmet = helmet_with(Some(vec![
             ("slot", Tag::String("head".into())),
+            (
+                "equip_sound",
+                Tag::String("minecraft:item.armor.equip_iron".into()),
+            ),
             ("allowed_entities", Tag::List(stands)),
         ]));
         assert!(dress(game, 1, helmet).2, "the stand wears it");
@@ -1284,8 +1288,9 @@ fn a_dispensed_equip_sound_plays_on_the_wearers_source() {
     });
 }
 
-/// `LivingEntity.onEquipItem` plays the `equip_sound` of the stack's own `equippable`, on a mob
-/// and on an armour stand: one that names none has `SoundEvents.ARMOR_EQUIP_GENERIC`.
+/// `LivingEntity.onEquipItem` plays the `equip_sound` of the stack's own `equippable` with its
+/// fixed range, on a mob and on an armour stand: nothing for one that names none
+/// (`Equippable.CODEC`), and nothing on a silent stand.
 #[test]
 #[ignore = "daily"]
 fn a_dispensed_pieces_own_equip_sound_plays() {
@@ -1294,11 +1299,22 @@ fn a_dispensed_pieces_own_equip_sound_plays() {
         let text = |text: &str| Tag::String(text.into());
         let stand = || ("allowed_entities", text("minecraft:armor_stand"));
         let gold = || ("equip_sound", text("minecraft:item.armor.equip_gold"));
+        let near = Tag::compound([
+            ("sound_id", text("minecraft:item.armor.equip_gold")),
+            ("range", Tag::Float(4f32.to_bits())),
+        ]);
+        let near = || ("equip_sound", near.clone());
+        let silent = Tag::compound([("Silent", Tag::Byte(1))]);
+        game.persist.raw.insert(20 + 6, silent);
         for (row, (own, expected)) in [
-            (vec![gold()], "item.armor.equip_gold"),
-            (vec![], "item.armor.equip_generic"),
-            (vec![stand(), gold()], "item.armor.equip_gold"),
-            (vec![stand()], "item.armor.equip_generic"),
+            (vec![gold()], Some(None)),
+            (vec![near()], Some(Some(4.0))),
+            (vec![], None),
+            (vec![stand(), gold()], Some(None)),
+            (vec![stand(), near()], Some(Some(4.0))),
+            (vec![stand()], None),
+            // The silent stand.
+            (vec![stand(), gold()], None),
         ]
         .into_iter()
         .enumerate()
@@ -1309,11 +1325,23 @@ fn a_dispensed_pieces_own_equip_sound_plays() {
             assert!(dress(game, row as u32, helmet_with(Some(fields))).0);
             let played = game.audio.capture.take().unwrap();
             let played: Vec<_> = (played.iter())
-                .map(|s| s.event.trim_start_matches("minecraft:"))
-                .filter(|event| event.contains("equip"))
+                .filter(|s| s.event.contains("equip"))
+                .map(|s| (s.event.trim_start_matches("minecraft:"), s.fixed_range))
                 .collect();
-            assert_eq!(played, [expected], "{row}");
+            let expected: Vec<_> = (expected.into_iter())
+                .map(|range| ("item.armor.equip_gold", range))
+                .collect();
+            assert_eq!(played, expected, "{row}");
         }
+        // A player in front wears it through the same `onEquipItem`.
+        let at = horizon_core::geometry::Vec3::new(2.5, 64.0, 2.5);
+        game.player = Some(horizon_client::motion::PlayerMotion::new(game.motion, at).unwrap());
+        game.audio.capture = Some(Vec::new());
+        let worn = helmet_with(Some(vec![("slot", text("head")), near()]));
+        game.put_on_player(Slot::Head, &worn);
+        let played = game.audio.capture.take().unwrap();
+        let ranges: Vec<_> = played.iter().map(|s| s.fixed_range).collect();
+        assert_eq!(ranges, [Some(4.0)], "{played:?}");
     });
 }
 

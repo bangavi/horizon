@@ -86,12 +86,16 @@ impl Game<'_> {
             let sound = sound
                 .as_deref()
                 .unwrap_or("minecraft:item.armor.equip_generic");
+            // The range belongs to the component's sound, not to one a mod put in its place.
+            let path = |sound: &str| sound.trim_start_matches("minecraft:").to_owned();
+            let range = horizon_client::item_sync::equip_sound_range(stack)
+                .filter(|_| own.as_deref().map(path) == Some(path(sound)));
             // Player.getSoundSource: PLAYERS.
             let players = horizon_client::settings::SOUND_SOURCES
                 .iter()
                 .position(|s| *s == "player")
                 .unwrap_or(0);
-            self.audio.play_on(players, sound, Some(at), 1.0, 1.0);
+            (self.audio).play_with_range(players, sound, Some(at), range, None);
         }
         if ARMOR.contains(&slot) {
             let event = if equippable.is_some() {

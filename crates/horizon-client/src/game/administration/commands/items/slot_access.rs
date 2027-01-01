@@ -740,7 +740,7 @@ impl Game<'_> {
 
     /// `LivingEntity.onEquipItem` of the mob, armor stand or dragon `id`, once the item in `slot`
     /// changed after its first tick. `source` is its `getSoundSource`.
-    fn living_on_equip(
+    pub(in crate::game) fn living_on_equip(
         &mut self,
         id: u32,
         at: Vec3,
