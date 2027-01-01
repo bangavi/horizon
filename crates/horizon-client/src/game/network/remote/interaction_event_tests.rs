@@ -2374,3 +2374,16 @@ fn mining_destroy_delay_reads_five_after_a_creative_attack_then_counts_down() {
         assert_eq!(ClientViewClientHost::mining_destroy_delay(game), 0);
     });
 }
+
+/// `MultiPlayerGameMode.attack` sets `destroyDelay` to 5 with `instabuild` only.
+#[test]
+#[ignore = "daily"]
+fn mining_destroy_delay_reads_five_after_a_creative_entity_hit_only() {
+    with_interaction_game(true, |game| {
+        for (mode, delay) in [(0, 0), (1, 5)] {
+            game.set_mode_id(mode);
+            assert!(game.remote_attack_entity(42, 1.0));
+            assert_eq!(game.remote.as_ref().unwrap().destroy_delay, delay);
+        }
+    });
+}
