@@ -358,3 +358,53 @@ fn firework_wall_parity_fixture() {
         });
     }
 }
+
+/// `FireworkRocketEntity.tick` uses `Projectile.canHitEntity`, which a boat and an
+/// armor stand pass, and `dealExplosionDamage` hurts every `LivingEntity` it sees:
+/// the stand breaks (`#is_explosion`), the boat is not even shaken.
+#[test]
+#[ignore = "daily"]
+fn a_rocket_goes_off_on_boats_and_stands_and_its_blast_breaks_the_stand() {
+    for stand in [false, true] {
+        with_probe(Action::Allow, true, |game, observed| {
+            let at = Vec3::new(3.0, 64.0, 0.5);
+            if stand {
+                let stand = horizon_client::entities::ArmorStand::new(72, at, 0.0);
+                game.armor_stands.push(stand);
+            } else {
+                let boat = crate::game::boats::Boat::new(72, "oak".into(), at, 0.0);
+                game.boats.push(boat);
+            }
+            launch(game, 100);
+            game.tick_rockets();
+            assert_eq!(observed.hits.lock().unwrap()[0].entity, Some(72));
+            assert!(game.rockets.is_empty());
+            assert!(game.armor_stands.is_empty());
+            assert!(game.boats.iter().all(|b| b.damage == 0.0));
+            assert_eq!(game.boats.len(), usize::from(!stand));
+        });
+    }
+}
+
+/// `dealExplosionDamage` needs a clear line to the feet or the middle.
+#[test]
+#[ignore = "daily"]
+fn a_rocket_blast_spares_the_stand_behind_a_wall() {
+    with_probe(Action::Allow, true, |game, _| {
+        let registry = &game.pack.assets.registry;
+        let stone = registry.default_state("minecraft:stone").unwrap();
+        for y in [64, 65] {
+            game.world.set(2, y, 0, stone).unwrap();
+        }
+        for (id, x, z) in [(72, 3.5, 0.5), (73, 0.5, 2.5)] {
+            let at = Vec3::new(x, 64.0, z);
+            let stand = horizon_client::entities::ArmorStand::new(id, at, 0.0);
+            game.armor_stands.push(stand);
+        }
+        launch(game, 100);
+        game.tick_rockets();
+        assert!(game.rockets.is_empty());
+        let left: Vec<u32> = game.armor_stands.iter().map(|a| a.id).collect();
+        assert_eq!(left, [72]);
+    });
+}
