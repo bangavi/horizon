@@ -82,7 +82,7 @@ fn grid_state(count: u32, mut x: i32, mut z: i32) -> u32 {
     if x > 0 && z > 0 && x % 2 != 0 && z % 2 != 0 {
         x /= 2;
         z /= 2;
-        if x <= width && z <= height {
+        if x < width && z < height {
             let index = (x * width + z).unsigned_abs();
             if index < count {
                 return index;
@@ -152,6 +152,10 @@ mod tests {
         // x = 2 * 32 + 1 maps to x / 2 = 32: index 32 * 32 + z / 2, past the 1000 states.
         assert_eq!(grid_state(1000, 65, 1), 0);
         assert_eq!(grid_state(1000, 61, 3), 30 * 32 + 1);
+        // 26 000 states, 162 wide and 161 high: the last row is z / 2 = 160, and the state that a
+        // full square would hold past it (162 + 161) has no column.
+        assert_eq!(grid_state(26_000, 3, 321), 162 + 160);
+        assert_eq!(grid_state(26_000, 3, 323), 0);
     }
 
     #[test]
