@@ -1,0 +1,1 @@
+horizon-client game::block_screen_effect_draw_tests::third_person_shows_no_water_or_fire_overlay lib daily resources

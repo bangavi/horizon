@@ -4,7 +4,7 @@ use super::Game;
 use super::native_entity_refs::tests::{run_fresh_cases, with_client_game};
 use BlockScreenEffect::{Block, Fire, Water};
 use horizon_client::{
-    camera::hand_projection,
+    camera::{CameraType, hand_projection},
     chunk::Chunk,
     gfx::ScreenshotRequest,
     motion::PlayerMotion,
@@ -280,6 +280,24 @@ fn a_mod_draws_prepends_replaces_and_cancels_overlays() {
             assert_eq!(names(&under), ["mod water", "mod fire", "fire", "fire"]);
             assert_eq!(draws, [Water, Fire]);
         });
+    });
+}
+
+/// `LevelExtractor.extractPlayerState` sets the water and fire overlays only while
+/// `getCameraType().isFirstPerson()`.
+#[test]
+#[ignore = "daily"]
+fn third_person_shows_no_water_or_fire_overlay() {
+    with_client_game(|game| {
+        burning_player(game);
+        let registry = &game.pack.assets.registry;
+        let water = registry.default_state("minecraft:water").unwrap();
+        game.world.set(0, 65, 0, water).unwrap();
+        assert_eq!(names(&quads(game)), ["water", "fire", "fire"]);
+        for camera in [CameraType::ThirdPersonBack, CameraType::ThirdPersonFront] {
+            game.camera_type = camera;
+            assert!(names(&quads(game)).is_empty(), "{camera:?}");
+        }
     });
 }
 

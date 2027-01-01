@@ -602,10 +602,11 @@ impl Game<'_> {
                 }
             }
         }
-        let in_water = self.camera_submersion(eye) == FogType::Water;
+        // `LevelExtractor.extractPlayerState`: water and fire only in first person.
+        let first_person = self.camera_type.is_first_person() && !spectator;
         let eye_block = eye.map(|c| c.floor() as i32);
-        let water = in_water
-            && !spectator
+        let water = first_person
+            && self.camera_submersion(eye) == FogType::Water
             && (!modded
                 || self.screen_effect_kept(
                     BlockScreenEffect::Water,
@@ -617,8 +618,7 @@ impl Game<'_> {
         // ModelBakery.FIRE_1, told to mods as the fire block at the player's block.
         let feet = [p.position.x, p.position.y, p.position.z].map(|c| c.floor() as i32);
         let fire = || self.pack.assets.registry.default_state("minecraft:fire");
-        let on_fire = self.camera_type.is_first_person()
-            && !spectator
+        let on_fire = first_person
             && p.fire_ticks > 0
             && (!modded
                 || fire().is_none_or(|fire| {
