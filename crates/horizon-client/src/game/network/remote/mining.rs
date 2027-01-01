@@ -352,11 +352,9 @@ impl Game<'_> {
                 }
             }
             waxes
-        } else if let Some((_, sound, _, _, particle, ..)) = self.block_transform(stack, hit) {
-            self.transform_particle(&particle, hit.pos);
-            self.play_client_local_sound(
-                LevelSound::new(&sound, at, 1.0, 1.0).in_source(mod_api::SoundSource::Blocks),
-            );
+        } else if !(self.items().get(&stack.item)).is_some_and(|info| info.block.is_some())
+            && self.predict_block_transform(stack, hit)
+        {
             true
         } else if &*stack.item == "minecraft:painting" {
             // HangingEntityItem.useOn on a client level: SUCCESS once
@@ -366,6 +364,25 @@ impl Game<'_> {
         } else {
             false
         }
+    }
+
+    /// `BlockTransformer.transformBlock` on this client's level: its particle and
+    /// sound, and whether it succeeds. A block item asks once its block could
+    /// not be placed (`BlockItem.useOn`).
+    pub(super) fn predict_block_transform(
+        &mut self,
+        stack: &ItemStack,
+        hit: &super::super::Hit,
+    ) -> bool {
+        let Some((_, sound, _, _, particle, ..)) = self.block_transform(stack, hit) else {
+            return false;
+        };
+        self.transform_particle(&particle, hit.pos);
+        let at = hit.pos.map(|v| f64::from(v) + 0.5);
+        self.play_client_local_sound(
+            LevelSound::new(&sound, at, 1.0, 1.0).in_source(mod_api::SoundSource::Blocks),
+        );
+        true
     }
 
     /// `MapItem.useOn` on this client: a map used on a banner is SUCCESS

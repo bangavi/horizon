@@ -719,6 +719,15 @@ impl Game<'_> {
             if let Some(limit) = too_high {
                 self.build_limit_overlay(limit);
             }
+            // BlockItem.useOn: `super.useOn` follows a failed placement.
+            if self.use_block_transformer(&stack, hit)? {
+                // SolidBucketItem.useOn: BucketItem.getEmptySuccessItem.
+                if &*stack.item == "minecraft:powder_snow_bucket" && !self.creative {
+                    *self.held_mut() = Some(ItemStack::new("minecraft:bucket", 1));
+                }
+                self.swing_arm();
+                return self.finish_item_block_use(on_block.then_some(hit), &stack);
+            }
             // BlockItem.useOn: a consumable that could not be placed is used,
             // which ItemStack.useOn counts as a use of the item.
             if self.start_eating(info) {

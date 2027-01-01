@@ -1,3 +1,5 @@
+horizon-client game::block_transform_tests::a_block_item_transforms_only_where_it_cannot_be_placed lib daily resources
+horizon-client game::block_transform_tests::a_client_predicts_a_block_items_transform_after_its_placement lib daily resources
 horizon-client game::block_transform_tests::a_stack_uses_its_own_block_transformer lib daily resources
 horizon-client game::block_transform_tests::a_stackable_transformer_stack_is_consumed_instead_of_hurt lib daily resources
 horizon-client game::block_transform_tests::tilling_rooted_dirt_drops_the_loot_tables_hanging_roots lib daily resources

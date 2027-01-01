@@ -712,6 +712,12 @@ impl Game<'_> {
             {
                 if let Some(placed) = self.remote_can_place(&hit, stack) {
                     self.predict_held_block(hand, stack, &placed, seq);
+                } else if self.with_hand(hand, |g| g.predict_block_transform(stack, &hit)) {
+                    // BlockItem.useOn: `super.useOn` follows a failed placement.
+                    self.with_hand(hand, Game::swing_arm);
+                    if let Some(r) = self.remote.as_mut() {
+                        r.placing = None;
+                    }
                 } else {
                     // BlockItem.useOn: a consumable that could not be placed is used.
                     // A full player's FAIL still ends the click.

@@ -53,7 +53,14 @@ impl Game<'_> {
                     if let Some(r) = g.remote.as_mut() {
                         r.placing = None;
                     }
-                    return g.with_hand(hand, |g| g.start_eating(&info));
+                    // BlockItem.useOn: `super.useOn` follows a failed placement.
+                    return g.with_hand(hand, |g| {
+                        if g.predict_block_transform(&held, &hit) {
+                            g.swing_arm();
+                            return true;
+                        }
+                        g.start_eating(&info)
+                    });
                 };
                 g.predict_held_block(hand, &held, &placed, seq);
                 if g.use_duration(&held) <= 0 {

@@ -3,18 +3,19 @@
 use super::*;
 
 /// The items whose class has a `useOn` that never reaches `Item.useOn`, so a
-/// `block_transformer` given to one does nothing.
+/// `block_transformer` given to one does nothing. A block item's does, once
+/// the block could not be placed (`BlockItem.useOn`).
 fn overrides_use_on(info: &horizon_client::items::ItemInfo) -> bool {
     let id = info.template.as_deref().unwrap_or(&info.id);
-    info.block.is_some()
-        || info.cushion_color.is_some()
+    info.cushion_color.is_some()
         || id.ends_with("_spawn_egg")
         || id.ends_with("minecart")
         || id.ends_with("item_frame")
         || id.ends_with("potion")
         || matches!(
             id,
-            "minecraft:bone_meal"
+            "minecraft:armor_stand"
+                | "minecraft:bone_meal"
                 | "minecraft:brush"
                 | "minecraft:debug_stick"
                 | "minecraft:end_crystal"
@@ -683,7 +684,9 @@ impl Game<'_> {
             self.bucket_emptied(&stack.item);
             return Ok(UseResult::Success { swing: true });
         }
-        if self.may_use_on(hit.pos) && self.use_block_transformer(stack, &hit)? {
+        // BlockItem.useOn places first (`place_held_block`).
+        let places = (self.items().get(&stack.item)).is_some_and(|info| info.block.is_some());
+        if !places && self.may_use_on(hit.pos) && self.use_block_transformer(stack, &hit)? {
             return Ok(UseResult::Success { swing: true });
         }
         if self.may_use_on(hit.pos) && item == "honeycomb" {
