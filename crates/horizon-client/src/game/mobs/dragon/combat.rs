@@ -1016,7 +1016,7 @@ impl Game<'_> {
                         .play("minecraft:entity.ender_dragon.hurt", Some(at), 5.0, pitch);
                 }
             }
-            if kind == DamageKind::Thorns {
+            if kind == DamageKind::Thorns && !silent {
                 self.audio
                     .play("minecraft:enchant.thorns.hit", Some(at), 1.0, 1.0);
             }
