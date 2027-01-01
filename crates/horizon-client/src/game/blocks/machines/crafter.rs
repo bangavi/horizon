@@ -341,8 +341,12 @@ impl Game<'_> {
 
     // ---- the menu ----
 
-    /// The grid's current recipe result (`CrafterMenu.refreshRecipeResult`).
+    /// The open crafter's result slot: on a client what the server last sent, else the grid's
+    /// current recipe result (`CrafterMenu.refreshRecipeResult`, for a `ServerPlayer` only).
     pub(in crate::game) fn crafter_result(&self) -> Option<ItemStack> {
+        if let Some(r) = &self.remote {
+            return r.craft_result.clone();
+        }
         let key = self.container?;
         self.crafter_result_of(key, &self.crafter_at(key)?.items)
     }

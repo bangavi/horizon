@@ -74,8 +74,8 @@ impl Game<'_> {
             "minecraft:hopper" => slots(5),
             "minecraft:generic_3x3" => slots(9),
             "minecraft:brewing_stand" => slots(5),
-            // CrafterMenu: the grid, the inventory, then the result (the
-            // client's own).
+            // CrafterMenu: the grid, the inventory, then the result, which
+            // `set_menu_slot` keeps apart.
             "minecraft:crafter_3x3" => slots(9),
             // HorseInventoryMenu: the saddle, the body armour, the chest,
             // then the inventory.
@@ -155,12 +155,17 @@ impl Game<'_> {
         if container != 0 && menu == "inventory" {
             return;
         }
-        let Some(internal) = Self::inventory_screen_slot(&menu, slot) else {
+        // `CrafterMenu`'s `NonInteractiveResultSlot`, after the grid and the inventory.
+        let internal = if slot == 45 && menu == horizon_client::lan::menu::CRAFTER_MENU {
+            200
+        } else if let Some(internal) = Self::inventory_screen_slot(&menu, slot) {
+            internal
+        } else {
             return;
         };
         if internal == 200 {
-            // ClientboundContainerSetSlotPacket for the open menu's slot 0: the
-            // server's result of its own recipes (a world's data packs' too).
+            // ClientboundContainerSetSlotPacket for the open menu's slot 0 (a crafter's
+            // 45): the server's result of its own recipes (a world's data packs' too).
             if container == self.remote_menu().0
                 && let Some(r) = self.remote.as_mut()
             {

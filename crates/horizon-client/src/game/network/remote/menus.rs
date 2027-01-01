@@ -965,7 +965,10 @@ impl Game<'_> {
 #[cfg(test)]
 mod tests {
     use super::super::tests::{connect_menu_test, spawn_menu_test};
-    use crate::game::{Game, Screen, native_entity_refs::tests::with_game};
+    use crate::game::{
+        Game, Screen,
+        native_entity_refs::tests::{with_client_game, with_game},
+    };
     use horizon_client::{items::ItemStack, menu::Input};
     use horizon_protocol::{
         connection::ConnReader,
@@ -1115,6 +1118,75 @@ mod tests {
     /// `ClientPacketListener.handlePlayerCombatKill` opens the death screen without
     /// closing an open container menu, and `handleRespawn` closes it once for its
     /// window id before building the replacement player.
+    /// A client's `CrafterMenu` shows slot 45 as the server sent it, whatever its own recipes
+    /// make of the grid, and a click doesn't claim to have changed it.
+    #[test]
+    #[ignore = "daily"]
+    fn a_crafter_shows_the_result_the_server_sent() {
+        use horizon_protocol::item::Stack;
+
+        with_client_game(|game| {
+            let (mut reader, _writer) = connect_menu_test(game);
+            spawn_menu_test(game);
+            game.handle_packet(C::PlayerPosition(play::PlayerPosition {
+                teleport: 1,
+                position: [0.5, 65.0, 0.5],
+                delta: [0.0; 3],
+                yaw: 0.0,
+                pitch: 0.0,
+                relatives: 0,
+            }))
+            .unwrap();
+            let id = |game: &Game<'_>, registry: &str, name: &str| {
+                let builtin = &game.remote.as_ref().unwrap().builtin;
+                builtin.get(registry).unwrap().id(name).unwrap()
+            };
+            let menu = id(game, "minecraft:menu", "minecraft:crafter_3x3");
+            let log = id(game, "minecraft:item", "minecraft:oak_log");
+            let diamond = id(game, "minecraft:item", "minecraft:diamond");
+            game.handle_packet(C::OpenScreen(play::OpenScreen {
+                container: 3,
+                menu,
+                title: horizon_core::nbt::Tag::String("Crafter".into()),
+            }))
+            .unwrap();
+            let mut items = vec![None; 46];
+            items[4] = Some(Stack::new(log, 1));
+            items[45] = Some(Stack::new(diamond, 2));
+            game.handle_packet(C::ContainerSetContent(play::ContainerSetContent {
+                container: 3,
+                state: 1,
+                items,
+                carried: None,
+            }))
+            .unwrap();
+            assert_eq!(
+                game.slot_view(309),
+                Some(ItemStack::new("minecraft:diamond", 2))
+            );
+
+            assert!(game.click_open_inventory(Some(304), 0, Input::Pickup));
+            let click = loop {
+                let (id, body) = reader.recv().unwrap();
+                if let S::ContainerClick(click) = S::decode(id, &body).unwrap() {
+                    break click;
+                }
+            };
+            let changed: Vec<_> = click.changed.iter().map(|(slot, _)| *slot).collect();
+            assert_eq!((click.slot, changed), (4, vec![4]));
+            assert!(game.slot_view(309).is_some(), "until the server says so");
+
+            game.handle_packet(C::ContainerSetSlot(play::ContainerSetSlot {
+                container: 3,
+                state: 2,
+                slot: 45,
+                item: None,
+            }))
+            .unwrap();
+            assert_eq!(game.slot_view(309), None);
+        });
+    }
+
     #[test]
     #[ignore = "daily"]
     fn death_leaves_open_container_and_respawn_closes_it_once() {

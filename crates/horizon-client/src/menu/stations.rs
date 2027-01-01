@@ -87,6 +87,12 @@ pub(super) fn set_slot_state(menu: &mut Menu, slot: usize, enabled: bool) {
 
 pub(super) fn crafter_result(menu: &mut Menu, env: &Env) {
     menu.touch();
+    // `refreshRecipeResult` runs for a `ServerPlayer` only: a client shows what it is sent,
+    // and never claims this slot in a click.
+    if env.loop_context.side() == LoopSide::Client {
+        menu.state.containers[RESULT][0] = None;
+        return;
+    }
     // `MapExtendingRecipe.matches` reads the scale of the level's map.
     let map_scale = |id| {
         env.maps

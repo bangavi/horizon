@@ -3,6 +3,7 @@
 use super::{bare_env, stack, with_bare_menu, with_menu};
 use crate::crafting::{Ingredient, Recipe, Recipes, Special, Template};
 use crate::menu::{Env, Input, Kind, Maps, Menu};
+use horizon_world::native_load_context::LoopSide;
 use std::cell::Cell;
 
 /// A right click asks for half the result, and `ResultContainer.removeItem`
@@ -82,6 +83,23 @@ fn a_crafters_result_extends_a_map_the_level_has() {
             map.data_mut().map_post_processing = Some(1);
             assert_eq!(menu.slot(45), known.then_some(&map), "map {id}");
         }
+    });
+}
+
+/// `CrafterMenu.refreshRecipeResult` works a result out for a `ServerPlayer` only.
+#[test]
+#[ignore = "daily"]
+fn only_a_server_works_out_a_crafters_result() {
+    with_menu(Kind::CrafterBlock, |env, menu| {
+        menu.set_slot(env, 4, stack("oak_log", 1));
+        assert_eq!(menu.slot(45), stack("oak_planks", 4).as_ref());
+        let client = crate::test_resources::loop_context(LoopSide::Client);
+        let env = Env {
+            loop_context: &client,
+            ..*env
+        };
+        menu.set_slot(&env, 4, stack("oak_log", 2));
+        assert_eq!(menu.slot(45), None);
     });
 }
 

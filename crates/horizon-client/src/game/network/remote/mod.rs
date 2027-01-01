@@ -758,7 +758,8 @@ pub(super) struct Remote {
     /// Open container: (window id, menu name).
     pub(super) menu: ClientMenu,
     /// The crafting result slot of the open menu as the server last set it
-    /// (`CraftingMenu.slotChangedCraftingGrid`): the client never computes it.
+    /// (`CraftingMenu.slotChangedCraftingGrid`, `CrafterMenu.refreshRecipeResult`):
+    /// the client never computes it.
     pub(super) craft_result: Option<ItemStack>,
     /// The open menu's title as the server named it, with its styles.
     menu_title: Option<horizon_client::text::Text>,
