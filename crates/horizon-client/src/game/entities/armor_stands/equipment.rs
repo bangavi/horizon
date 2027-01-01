@@ -506,8 +506,7 @@ impl Game<'_> {
             .filter(|s| s.kind == super::stations::Kind::Smithing)
             .and_then(|s| s.result.as_ref())
             .map(|stack| {
-                let equip = items.get(&stack.item).and_then(|i| i.equip_slot.as_deref());
-                let layer = match preview_slot(equip) {
+                let layer = match preview_stack_slot(items, stack) {
                     2 => "boots",
                     3 => "leggings",
                     4 => "chestplate",

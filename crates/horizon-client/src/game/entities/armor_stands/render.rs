@@ -676,12 +676,7 @@ impl Game<'_> {
         stand.no_base_plate = true;
         stand.show_arms = true;
         if let Some(stack) = result {
-            let equip = self
-                .res
-                .items()
-                .get(&stack.item)
-                .and_then(|i| i.equip_slot.clone());
-            stand.equipment[preview_slot(equip.as_deref())] = Some(stack.clone());
+            stand.equipment[preview_stack_slot(self.res.items(), stack)] = Some(stack.clone());
         }
         // LivingEntityRenderer: setupRotations (180 - body yaw), the flip and
         // the 1.501 drop, at full light.
@@ -871,6 +866,10 @@ fn preview_slot(equip: Option<&str>) -> usize {
         Some("head") => 5,
         _ => 1,
     }
+}
+/// [`preview_slot`] of a stack, by its own `equippable`.
+fn preview_stack_slot(items: &horizon_client::items::Items, stack: &ItemStack) -> usize {
+    preview_slot(horizon_client::item_sync::equippable_slot(stack, items).as_deref())
 }
 /// The `Pose` rotations on the parts of an armor stand model or its armor
 /// (`ArmorStandArmorModel.setupAnim`); the body also turns the sticks.

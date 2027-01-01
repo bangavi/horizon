@@ -114,6 +114,16 @@ fn a_right_click_wears_any_component_shape_the_player_is_allowed() {
     );
 }
 
+/// `SmithingScreen.updateArmorStandPreview` shows the result where its own `equippable` says.
+#[test]
+fn the_smithing_preview_wears_the_result_by_its_own_equippable() {
+    let items = Items::for_tests(Default::default());
+    let boots = with_equippable(vec![("slot", Tag::String("feet".into()))]);
+    assert_eq!(super::preview_stack_slot(&items, &boots), 2);
+    let stick = ItemStack::new("minecraft:stick", 1);
+    assert_eq!(super::preview_stack_slot(&items, &stick), 1);
+}
+
 /// `ArmorStand.interact` puts a stack in the slot its `equippable` names,
 /// not the one its item type names.
 #[test]
