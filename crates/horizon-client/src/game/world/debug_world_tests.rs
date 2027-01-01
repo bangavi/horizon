@@ -58,3 +58,44 @@ fn a_debug_world_is_set_up_once_and_frozen_at_every_open() {
         }
     });
 }
+
+/// `DebugLevelSource.spawnOriginalMobs` places its mobs once: they are saved with their chunk.
+#[test]
+#[ignore = "daily"]
+fn a_debug_worlds_mobs_are_placed_once_and_saved() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().join("world");
+    let create = WorldOptions {
+        world_type: WorldPreset::Debug,
+        ..Default::default()
+    };
+    for create in [Some(&create), None] {
+        native_entity_refs::tests::with_game(|game| {
+            open(game, &root, create);
+            assert!(game.load_full_chunk("minecraft:overworld", (-5, -2)));
+            game.spawn_loaded_entities();
+            let mut mobs: Vec<_> = (game.mobs.iter())
+                .filter(|m| m.position.x < -64.0 && m.position.z < -16.0)
+                .map(|m| {
+                    assert!(m.no_ai && m.invulnerable_flag);
+                    let at = [m.position.x, m.position.y, m.position.z].map(|v| v as i32);
+                    (at, m.kind.id.clone(), m.extra.age < 0)
+                })
+                .collect();
+            mobs.sort();
+            // The entity types 106, 107, 119 and 120 of 163, on a grid 13 wide.
+            let mob = |at, name: &str, baby| (at, format!("minecraft:{name}"), baby);
+            assert_eq!(
+                mobs,
+                [
+                    mob([-80, 70, -32], "skeleton", false),
+                    mob([-80, 70, -24], "silverfish", false),
+                    mob([-72, 70, -32], "polar_bear", false),
+                    mob([-72, 70, -24], "pillager", false),
+                    mob([-72, 76, -32], "polar_bear", true),
+                ]
+            );
+            game.save_game_with(true).unwrap();
+        });
+    }
+}

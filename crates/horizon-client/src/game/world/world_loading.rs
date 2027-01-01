@@ -1824,6 +1824,13 @@ pub(super) fn make_streaming(
             builtin_generator_id("flat"),
         )
     } else if let Some(inner) = debug {
+        use horizon_protocol::registry::Builtin;
+        let builtin = Builtin::load(&Builtin::require(&options.resources)?)?;
+        let entities = builtin
+            .get("minecraft:entity_type")
+            .map(|types| types.names.clone())
+            .unwrap_or_default();
+        let inner = inner.with_entities(entities);
         (
             Streaming::new(
                 Arc::new(Persistent {

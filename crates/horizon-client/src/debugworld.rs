@@ -1,15 +1,24 @@
 //! `DebugLevelSource`: the `minecraft:debug` generator of the Debug world preset,
-//! a grid of every block state floating over a layer of barriers.
+//! a grid of every block state floating over a layer of barriers, and one of every entity type.
 use crate::{
     chunk::{Chunk, LevelShape},
+    mobs::{
+        Species, finalize::ageable, spawn_rules::species_of_vanilla_id, species::can_be_a_baby,
+    },
     streaming::ChunkGenerator,
 };
+use horizon_client_core::nbt_value::string;
 use {horizon_core::nbt::Tag, horizon_world::registry::BlockRegistry};
 
 /// `DebugLevelSource.HEIGHT`: the layer the block states stand in.
 pub const HEIGHT: i32 = 70;
 /// `DebugLevelSource.BARRIER_HEIGHT`.
 pub const BARRIER_HEIGHT: i32 = 60;
+/// `DebugLevelSource.MOB_HEIGHT` and `MOB_BABY_HEIGHT`.
+const MOB_HEIGHT: i32 = 70;
+const MOB_BABY_HEIGHT: i32 = 76;
+/// `DebugLevelSource.ENTITY_SPACING`.
+const ENTITY_SPACING: i32 = 8;
 
 /// `MinecraftServer.setupDebugLevel`, which a Debug world gets when it is made: Spectator mode,
 /// Normal difficulty, locked, at noon, with four rules turned off.
@@ -39,6 +48,8 @@ pub struct DebugTerrain {
     /// `ALL_BLOCKS.size()`: block states are numbered in that order, so the
     /// state at an index is the state with that id.
     states: u32,
+    /// The ids of `BuiltInRegistries.ENTITY_TYPE`, in order.
+    entities: Vec<String>,
 }
 impl DebugTerrain {
     /// The generator of a world whose overworld is `minecraft:debug`.
@@ -61,7 +72,12 @@ impl DebugTerrain {
             biome: biomes.id("minecraft:plains"),
             barrier: registry.default_state("minecraft:barrier")?.0,
             states: u32::try_from(registry.len()).ok()?,
+            entities: Vec::new(),
         })
+    }
+    /// The entity types to place, `BuiltInRegistries.ENTITY_TYPE` in order.
+    pub fn with_entities(self, entities: Vec<String>) -> Self {
+        Self { entities, ..self }
     }
     /// `DebugLevelSource.getBlockStateFor`: the state id at a block column
     /// (air, id 0, where the grid has none).
@@ -90,6 +106,83 @@ fn grid_state(count: u32, mut x: i32, mut z: i32) -> u32 {
         }
     }
     0
+}
+/// `getEntityTypeFor(worldX, worldZ)` as an index in the `count` entity types.
+fn grid_entity(count: usize, x: i32, z: i32) -> Option<usize> {
+    let (x, z) = (-x, -z);
+    if x <= 0 || z <= 0 || x % ENTITY_SPACING != 0 || z % ENTITY_SPACING != 0 {
+        return None;
+    }
+    let (x, z) = ((x - 1) / ENTITY_SPACING, (z - 1) / ENTITY_SPACING);
+    let (width, height) = grid(count as u32);
+    let index = (x * width + z) as usize;
+    (x < width && z < height && index < count).then_some(index)
+}
+/// `DebugLevelSource.spawnEntity` at a column, as `ProtoChunk.addEntity` saves what it adds: the
+/// entity, and its baby above it.
+fn spawn_entity(id: &str, x: i32, z: i32) -> Vec<Tag> {
+    // `Entity.save` writes nothing for the `noSave()` types, and an item entity without an item
+    // is discarded as it loads.
+    if matches!(
+        id,
+        "minecraft:player"
+            | "minecraft:fishing_bobber"
+            | "minecraft:leash_knot"
+            | "minecraft:lightning_bolt"
+            | "minecraft:item"
+    ) {
+        return Vec::new();
+    }
+    let species = species_of_vanilla_id(id);
+    let is_mob = id == "minecraft:ender_dragon" || species.is_some_and(|s| s != Species::Mannequin);
+    let entity = |y: i32| {
+        let mut fields = vec![
+            ("id", string(id)),
+            (
+                "Pos",
+                Tag::List(
+                    [x, y, z]
+                        .map(|v| Tag::Double(f64::from(v).to_bits()))
+                        .into(),
+                ),
+            ),
+            ("Rotation", Tag::List(vec![Tag::Float(0); 2])),
+            ("Invulnerable", Tag::Byte(1)),
+            (
+                "CustomName",
+                Tag::compound([(
+                    "translate",
+                    string(&format!("entity.{}", id.replace(':', "."))),
+                )]),
+            ),
+        ];
+        if is_mob {
+            fields.push(("NoAI", Tag::Byte(1)));
+        }
+        match id {
+            "minecraft:item_frame" | "minecraft:glow_item_frame" | "minecraft:painting" => {
+                fields.push(("block_pos", Tag::IntArray(vec![x, y, z])));
+            }
+            // A new turtle's home is `BlockPos.ZERO`.
+            "minecraft:turtle" => fields.push(("home_pos", Tag::IntArray(vec![0; 3]))),
+            _ => {}
+        }
+        fields
+    };
+    let mut placed = vec![Tag::compound(entity(MOB_HEIGHT))];
+    // `AgeableMob.canBeABaby`.
+    if species.is_some_and(|s| ageable(s) && can_be_a_baby(s)) {
+        let mut baby = entity(MOB_BABY_HEIGHT);
+        // `getBabyStartAge`, which the sniffer overrides.
+        let age = if id == "minecraft:sniffer" {
+            -48_000
+        } else {
+            -24_000
+        };
+        baby.extend([("Age", Tag::Int(age)), ("AgeLocked", Tag::Byte(1))]);
+        placed.push(Tag::compound(baby));
+    }
+    placed
 }
 impl ChunkGenerator for DebugTerrain {
     type Worker = ();
@@ -124,9 +217,19 @@ impl ChunkGenerator for DebugTerrain {
         }
         Box::new(chunk)
     }
-    /// `spawnOriginalMobs` is empty.
+    /// `spawnOriginalMobs`.
     fn finish(&self, proto: crate::streaming::Proto) -> Chunk {
-        *proto.downcast::<Chunk>().expect("debug terrain proto")
+        let mut chunk = *proto.downcast::<Chunk>().expect("debug terrain proto");
+        for x in chunk.x * 16..chunk.x * 16 + 16 {
+            for z in chunk.z * 16..chunk.z * 16 + 16 {
+                if let Some(index) = grid_entity(self.entities.len(), x, z) {
+                    (chunk.entities).extend(spawn_entity(&self.entities[index], x, z));
+                }
+            }
+        }
+        // Saved like every generated chunk, so the next visit does not place its mobs again.
+        chunk.fresh = true;
+        chunk
     }
 }
 
@@ -158,6 +261,50 @@ mod tests {
         assert_eq!(grid_state(26_000, 3, 323), 0);
     }
 
+    /// `spawnOriginalMobs`: one type every 8 blocks at negative coordinates, in the order
+    /// `x * width + z`, each ageable mob with a locked baby 6 blocks above it.
+    #[test]
+    fn the_mob_grid_holds_an_entity_type_every_eight_blocks() {
+        // Five types: a grid 3 wide and 2 high, which passes over index 2.
+        let types = ["pig", "armor_stand", "cow", "sniffer", "player"];
+        let terrain = DebugTerrain {
+            shape: LevelShape::OVERWORLD,
+            biome: 0,
+            barrier: 0,
+            states: 0,
+            entities: types.map(|name| format!("minecraft:{name}")).into(),
+        };
+        let chunk = terrain.finish(Box::new(Chunk::empty(-1, -1)));
+        assert!(chunk.fresh);
+        let placed: Vec<_> = (chunk.entities.iter())
+            .map(|tag| {
+                let at = crate::entity_nbt::position(tag).unwrap();
+                let number = |key: &str| crate::save::number(tag.get(key));
+                assert_eq!(number("Invulnerable"), Some(1));
+                (
+                    crate::save::text(tag.get("CustomName").and_then(|n| n.get("translate"))),
+                    [at.x, at.y, at.z],
+                    number("NoAI"),
+                    (number("Age"), number("AgeLocked")),
+                )
+            })
+            .collect();
+        let name = |name: &str| Some(format!("entity.minecraft.{name}"));
+        let baby = |age| (Some(age), Some(1));
+        assert_eq!(
+            placed,
+            [
+                (name("sniffer"), [-16.0, 70.0, -8.0], Some(1), (None, None)),
+                (name("sniffer"), [-16.0, 76.0, -8.0], Some(1), baby(-48_000)),
+                (name("armor_stand"), [-8.0, 70.0, -16.0], None, (None, None)),
+                (name("pig"), [-8.0, 70.0, -8.0], Some(1), (None, None)),
+                (name("pig"), [-8.0, 76.0, -8.0], Some(1), baby(-24_000)),
+            ]
+        );
+        let other = terrain.finish(Box::new(Chunk::empty(0, -1)));
+        assert!(other.entities.is_empty());
+    }
+
     #[test]
     fn light_view_keeps_a_debug_proto_column() {
         let terrain = DebugTerrain {
@@ -165,6 +312,7 @@ mod tests {
             biome: 0,
             barrier: 0,
             states: 0,
+            entities: Vec::new(),
         };
         let mut chunk = Chunk::empty(-2, 5);
         chunk.set(0, 0, 0, 42);
