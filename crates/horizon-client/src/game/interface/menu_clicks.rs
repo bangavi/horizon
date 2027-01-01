@@ -78,10 +78,7 @@ impl Game<'_> {
         let count = if button == 0 {
             1
         } else if self.creative_inventory_open() {
-            let max = world_items!(self)
-                .get(&old.item)
-                .map_or(64, |i| i.max_stack);
-            old.count.min(max)
+            old.count.min(old.max_stack_size(world_items!(self)))
         } else {
             old.count
         };
@@ -1180,6 +1177,7 @@ impl Game<'_> {
 #[cfg(test)]
 mod stack_component_click_tests {
     use super::{armor_slot_accepts, merge_max};
+    use crate::game::{Screen, native_entity_refs::tests::with_client_game};
     use horizon_client::items::{ItemInfo, ItemStack, Items};
     use horizon_core::nbt::Tag;
 
@@ -1214,6 +1212,23 @@ mod stack_component_click_tests {
             Some(Tag::compound(Vec::<(&str, Tag)>::new())),
         );
         assert!(!armor_slot_accepts(&items, &removed, 560));
+    }
+
+    /// `CreativeModeInventoryScreen.slotClicked`: a whole-stack throw from the Survival Inventory
+    /// tab is `slot.remove(getMaxStackSize())`, by the stack's own size.
+    #[test]
+    #[ignore = "daily"]
+    fn a_creative_throw_takes_the_stacks_own_size() {
+        with_client_game(|game| {
+            game.screen = Screen::Creative;
+            let inventory = game.creative_screen.tabs.iter().position(|t| t.inventory);
+            game.creative_screen.selected = inventory.unwrap();
+            let mut stone = ItemStack::new("minecraft:stone", 20);
+            (stone.data_mut()).set_other("minecraft:max_stack_size", Some(Tag::Int(16)));
+            game.inventory[3] = Some(stone);
+            game.creative_throw_carrying(3, 1);
+            assert_eq!(game.inventory[3].as_ref().map(|s| s.count), Some(4));
+        });
     }
 
     /// A merge takes as much as the target stack's own `max_stack_size`, so a
