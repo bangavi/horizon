@@ -1115,9 +1115,6 @@ mod tests {
         });
     }
 
-    /// `ClientPacketListener.handlePlayerCombatKill` opens the death screen without
-    /// closing an open container menu, and `handleRespawn` closes it once for its
-    /// window id before building the replacement player.
     /// A client's `CrafterMenu` shows slot 45 as the server sent it, whatever its own recipes
     /// make of the grid, and a click doesn't claim to have changed it.
     #[test]
@@ -1187,6 +1184,9 @@ mod tests {
         });
     }
 
+    /// `ClientPacketListener.handlePlayerCombatKill` opens the death screen without
+    /// closing an open container menu, and `handleRespawn` closes it once for its
+    /// window id before building the replacement player.
     #[test]
     #[ignore = "daily"]
     fn death_leaves_open_container_and_respawn_closes_it_once() {
