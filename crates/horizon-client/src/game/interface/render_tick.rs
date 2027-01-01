@@ -21,6 +21,7 @@ use horizon_client::{
     },
 };
 use horizon_core::{
+    geometry::{Aabb, Vec3},
     position::BlockPos,
     random::{LegacyRandom, RandomSource},
 };
@@ -414,13 +415,11 @@ impl Game<'_> {
         }
     }
     /// `ScreenEffectRenderer` + `Hud` camera overlays for this frame.
-    /// `scale` is the player's `LivingEntity.getScale`.
     /// `hand_projection` is the frame's `camera::hand_projection`, which mods draw under.
     pub(super) fn screen_quads(
         &self,
         partial: f32,
         size: [u32; 2],
-        scale: f32,
         hand_projection: [f32; 16],
     ) -> Vec<ScreenQuad> {
         let Some(p) = self.player.as_ref() else {
@@ -431,7 +430,7 @@ impl Game<'_> {
             p.position.y + f64::from(p.dimensions.eye_height),
             p.position.z,
         ];
-        let mut effects = self.block_screen_effects(p, eye, partial, size, scale);
+        let mut effects = self.block_screen_effects(p, eye, partial, size);
         let custom = self.custom_screen_effects(&mut effects, partial, hand_projection);
         // ScreenEffectRenderer: the block's particle material.
         let block_overlay = effects
@@ -531,79 +530,28 @@ impl Game<'_> {
         eye: [f64; 3],
         partial: f32,
         size: [u32; 2],
-        scale: f32,
     ) -> BlockScreenEffects {
-        // `LevelExtractor.getViewBlockingState`: 8 points around the eye, each
-        // tested with `BlockState.isViewBlocking` against the near plane.
-        // ScreenEffectRenderer: none of it for a spectator (noPhysics).
-        let spectator = self.spectator();
+        // `LevelExtractor.extractPlayerState` and `ScreenEffectRenderer.submit`: nothing over
+        // a sleeper's view; `noPhysics` and `isSpectator` leave a spectator's clear.
+        let hidden = self.spectator() || self.sleeping.is_some();
         let modded = mod_api::__private::listened(mod_api::HookId::ExtractBlockScreenEffect);
         let mut block = None;
         let mut custom = [None; 3];
-        if !spectator {
-            // Frustum.getNearPlaneBounds, moved to the eye.
-            let (near_min, near_max) = horizon_client::camera::near_plane_bounds(
-                self.fov_degrees(partial, eye),
-                size[0] as f32,
-                size[1] as f32,
-                self.yaw,
-                self.pitch,
-                horizon_client::camera::depth_far(
-                    self.terrain_distance(),
-                    self.settings.cloud_range,
-                ),
-            );
-            let near_plane = horizon_core::geometry::Aabb::new(
-                horizon_core::geometry::Vec3::new(
-                    near_min[0] + eye[0],
-                    near_min[1] + eye[1],
-                    near_min[2] + eye[2],
-                ),
-                horizon_core::geometry::Vec3::new(
-                    near_max[0] + eye[0],
-                    near_max[1] + eye[1],
-                    near_max[2] + eye[2],
-                ),
-            );
-            // The test points use float maths: `(i % 2 - 0.5F) * width * 0.8F`.
-            // The height spread is `0.1F * getScale()`: a tiny player's eye is
-            // closer to the ground than 0.05.
-            let width = p.dimensions.width;
-            for i in 0..8 {
-                let t = [
-                    p.position.x + f64::from(((i & 1) as f32 - 0.5) * width * 0.8),
-                    p.position.y
-                        + f64::from(p.dimensions.eye_height)
-                        + f64::from((((i >> 1) & 1) as f32 - 0.5) * 0.1 * scale),
-                    p.position.z + f64::from((((i >> 2) & 1) as f32 - 0.5) * width * 0.8),
-                ];
-                let pos = [
-                    t[0].floor() as i32,
-                    t[1].floor() as i32,
-                    t[2].floor() as i32,
-                ];
-                let state = self.world.block(pos[0], pos[1], pos[2]);
-                if self.res.facts().get(state).render_shape
-                    != horizon_client::blocks::RenderShape::Invisible
-                    && self.state_view_blocking(state, pos, near_plane)
-                {
-                    if !modded
-                        || self.screen_effect_kept(
-                            BlockScreenEffect::Block,
-                            state,
-                            pos,
-                            partial,
-                            &mut custom[0],
-                        )
-                    {
-                        block = Some(state);
-                    }
-                    break;
-                }
-            }
+        if !hidden
+            && let Some((state, pos)) = self.view_blocking_state(partial, size)
+            && (!modded
+                || self.screen_effect_kept(
+                    BlockScreenEffect::Block,
+                    state,
+                    pos,
+                    partial,
+                    &mut custom[0],
+                ))
+        {
+            block = Some(state);
         }
         // `LevelExtractor.extractPlayerState`: water and fire only in first person.
-        let first_person = self.camera_type.is_first_person() && !spectator;
+        let first_person = self.camera_type.is_first_person() && !hidden;
         let eye_block = eye.map(|c| c.floor() as i32);
         let water = first_person
             && self.camera_submersion(eye) == FogType::Water
@@ -636,6 +584,44 @@ impl Game<'_> {
             on_fire,
             custom,
         }
+    }
+    /// `LevelExtractor.getViewBlockingState`: the first block the camera's near plane touches
+    /// that blocks the view, and its position. The plane is centimetres wide, so this mostly
+    /// reads one block and at most eight.
+    fn view_blocking_state(
+        &self,
+        partial: f32,
+        size: [u32; 2],
+    ) -> Option<(BlockStateId, [i32; 3])> {
+        let camera = self.view.position;
+        // `Camera.createCullFrustum` never culls with less than the FOV option.
+        let (min, max) = horizon_client::camera::near_plane_bounds(
+            self.fov_degrees(partial, camera)
+                .max(self.settings.fov as i32 as f32),
+            size[0] as f32,
+            size[1].max(1) as f32,
+            self.view.y_rot,
+            self.view.x_rot,
+            horizon_client::camera::depth_far(self.terrain_distance(), self.settings.cloud_range),
+        );
+        let corner = |c: [f64; 3]| Vec3::new(c[0] + camera[0], c[1] + camera[1], c[2] + camera[2]);
+        let near_plane = Aabb::new(corner(min), corner(max));
+        let block = |c: Vec3| [c.x, c.y, c.z].map(|c| c.floor() as i32);
+        let (from, to) = (
+            block(near_plane.min_position()),
+            block(near_plane.max_position()),
+        );
+        // `BlockScanUtils.findBlocks`: section by section in x, z, y, each in y, z, x.
+        (from[1]..=to[1])
+            .flat_map(|y| (from[2]..=to[2]).map(move |z| (y, z)))
+            .flat_map(|(y, z)| (from[0]..=to[0]).map(move |x| [x, y, z]))
+            .map(|pos| (self.world.block(pos[0], pos[1], pos[2]), pos))
+            .filter(|&(state, pos)| {
+                self.res.facts().get(state).render_shape
+                    != horizon_client::blocks::RenderShape::Invisible
+                    && self.state_view_blocking(state, pos, near_plane)
+            })
+            .min_by_key(|(_, [x, y, z])| [x >> 4, z >> 4, y >> 4])
     }
     /// `extract_block_screen_effect` for one overlay: false when a mod canceled it. `custom`
     /// takes the overlay's state and position when a mod set `custom_draw`, canceled or not.
@@ -1402,7 +1388,7 @@ mod tests {
                 (0, 0),
                 Arc::new(Chunk::with_layout(0, 0, game.world.layout())),
             );
-            // The eye is at y 65.62, so all eight test points are in block (0, 65, 0).
+            // The eye is at y 65.62, so the near plane is in block (0, 65, 0).
             let mut player =
                 horizon_client::motion::PlayerMotion::new(game.motion, Vec3::ZERO).unwrap();
             player.position = Vec3::new(0.5, 64.0, 0.5);
@@ -1412,7 +1398,8 @@ mod tests {
                 game.world.set(0, 65, 0, block).unwrap();
                 let p = game.player.as_ref().unwrap();
                 let eye = [0.5, 64.0 + f64::from(p.dimensions.eye_height), 0.5];
-                game.block_screen_effects(p, eye, 0.0, [854, 480], 1.0)
+                game.view.position = eye;
+                game.block_screen_effects(p, eye, 0.0, [854, 480])
             };
             let open = effects(game, air);
             let in_dirt = effects(game, dirt);

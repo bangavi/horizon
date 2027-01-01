@@ -107,7 +107,7 @@ mod tests {
                     lock.answer = Some(answer);
                     lock.asked.clear();
                     drop(lock);
-                    colors(&game.screen_quads(0.0, [1000, 500], 1.0, [0.0; 16]))
+                    colors(&game.screen_quads(0.0, [1000, 500], [0.0; 16]))
                 };
 
                 let vanilla = frame(game, Answer::Keep);

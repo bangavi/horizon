@@ -102,7 +102,7 @@ mod tests {
                 };
                 // The frame asks too.
                 let frame = |game: &Game<'_>| {
-                    game.screen_quads(0.0, [1000, 500], 1.0, [0.0; 16]);
+                    game.screen_quads(0.0, [1000, 500], [0.0; 16]);
                 };
 
                 distortion(game, 1.0);

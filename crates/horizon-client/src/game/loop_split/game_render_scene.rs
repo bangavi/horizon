@@ -721,18 +721,13 @@ impl Game<'_> {
         let screen = if title {
             Vec::new()
         } else {
-            let scale = self
-                .player
-                .as_mut()
-                .and_then(|p| p.attribute("minecraft:scale").ok())
-                .unwrap_or(1.0) as f32;
             let hand_projection = horizon_client::camera::hand_projection(
                 hud_fov,
                 size[0] as f32,
                 size[1].max(1) as f32,
                 depth_far,
             );
-            self.screen_quads(alpha as f32, size, scale, hand_projection)
+            self.screen_quads(alpha as f32, size, hand_projection)
         };
         self.outline_fill(&outline, camera, &mut entities);
         pr.lap("pr_screen_end");

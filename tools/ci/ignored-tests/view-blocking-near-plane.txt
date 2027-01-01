@@ -1,0 +1,1 @@
+horizon-client game::block_screen_effect_draw_tests::the_view_is_blocked_where_the_near_plane_touches lib daily resources

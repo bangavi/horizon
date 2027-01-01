@@ -109,11 +109,12 @@ fn burning_player(game: &mut Game<'_>) {
     player.position = Vec3::new(0.5, 64.0, 0.5);
     player.fire_ticks = 100;
     game.player = Some(player);
+    game.view.position = [0.5, 65.62, 0.5];
 }
 /// The frame's quads at 2:1 with the hand's usual 70 degrees.
 fn quads(game: &Game<'_>) -> Vec<ScreenQuad> {
     let projection = hand_projection(70.0, 1000.0, 500.0, 1000.0);
-    game.screen_quads(0.25, [1000, 500], 1.0, projection)
+    game.screen_quads(0.25, [1000, 500], projection)
 }
 /// Names the block overlays' quads in draw order, the HUD's camera overlays left out.
 fn names(quads: &[ScreenQuad]) -> Vec<&'static str> {
@@ -298,6 +299,49 @@ fn third_person_shows_no_water_or_fire_overlay() {
             game.camera_type = camera;
             assert!(names(&quads(game)).is_empty(), "{camera:?}");
         }
+    });
+}
+
+/// `LevelExtractor.getViewBlockingState` reads the blocks `Frustum.getNearPlaneBounds` touches
+/// around the camera. Its z = -1 plane is half the 0.05 near distance ahead, so at 70 degrees
+/// and 2:1 it reaches 0.025 * tan 35 = 0.0175 up and 0.035 sideways.
+#[test]
+#[ignore = "daily"]
+fn the_view_is_blocked_where_the_near_plane_touches() {
+    with_client_game(|game| {
+        burning_player(game);
+        game.player.as_mut().unwrap().fire_ticks = 0;
+        game.settings.fov = 70.0;
+        let state =
+            |game: &Game<'_>, name: &str| game.pack.assets.registry.default_state(name).unwrap();
+        let (air, stone, snow) = (
+            state(game, "minecraft:air"),
+            state(game, "minecraft:stone"),
+            state(game, "minecraft:snow"),
+        );
+        let blocked = |game: &mut Game<'_>, position, y_rot| {
+            game.view.position = position;
+            game.view.y_rot = y_rot;
+            !names(&quads(game)).is_empty()
+        };
+        game.world.set(1, 65, 0, stone).unwrap();
+        // A player a tenth of the size against the wall: looking along it, the plane's side
+        // is at 1.005; facing it, the plane is at 0.995.
+        assert!(blocked(game, [0.97, 65.162, 0.5], 0.0));
+        assert!(!blocked(game, [0.97, 65.162, 0.5], -90.0));
+        // A full-size body overlapping the wall does not hide the view; the camera does,
+        // also away from the player's eye.
+        assert!(!blocked(game, [0.8, 65.62, 0.5], 0.0));
+        assert!(blocked(game, [1.5, 65.5, 0.5], 0.0));
+        // Nothing shows over a sleeper's view.
+        game.sleeping = Some([0, 64, 0]);
+        assert!(!blocked(game, [1.5, 65.5, 0.5], 0.0));
+        game.sleeping = None;
+        // `NEAR_PLANE_INTERSECTS_BOUNDS`: one layer of snow is an eighth of a block high.
+        game.world.set(1, 65, 0, air).unwrap();
+        game.world.set(0, 65, 0, snow).unwrap();
+        assert!(blocked(game, [0.5, 65.14, 0.5], 0.0));
+        assert!(!blocked(game, [0.5, 65.15, 0.5], 0.0));
     });
 }
 
