@@ -52,6 +52,53 @@ fn a_hoglin_throws_only_a_target_it_hurt() {
     assert_eq!(game.player.as_ref().unwrap().velocity, Vec3::ZERO);
 }
 
+/// `Mob.doHurtTarget` ends with `playAttackSound` inside `if (wasHurt)`: a bite
+/// the hurt cooldown or an invulnerable mob refuses is silent.
+#[test]
+#[ignore = "daily"]
+fn an_attack_is_heard_only_when_it_hurt() {
+    let mut resources = None;
+    let mut game = crate::game::game_tests::tests::server_game(&mut resources);
+    game.world.health_rules.difficulty = Difficulty::Normal;
+    game.creative = false;
+    for (kind, sound) in [
+        ("minecraft:creaking", "minecraft:entity.creaking.attack"),
+        ("minecraft:rabbit", "minecraft:entity.rabbit.attack"),
+        ("minecraft:panda", "minecraft:entity.panda.bite"),
+        ("minecraft:axolotl", "minecraft:entity.axolotl.attack"),
+        ("minecraft:dolphin", "minecraft:entity.dolphin.attack"),
+    ] {
+        for (at_player, refused) in [(false, false), (false, true), (true, false), (true, true)] {
+            game.mobs.clear();
+            game.audio.capture = Some(Vec::new());
+            game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 64.0, 0.5)).unwrap());
+            let player = game.player.as_mut().unwrap();
+            player.health.hurt.cooldown = if refused { 20 } else { 0 };
+            player.health.hurt.last_hurt = 100.0;
+            let attacker = spawn(&mut game, 41, kind, Vec3::new(1.5, 64.0, 0.5));
+            if kind == "minecraft:rabbit" {
+                // `Rabbit.Variant.EVIL`.
+                game.mobs.iter_mut().next().unwrap().extra.variant = 99;
+            }
+            let pig = spawn(&mut game, 42, "minecraft:pig", Vec3::new(0.5, 64.0, 0.5));
+            let target = game.mobs.iter_mut().find(|m| m.id == pig).unwrap();
+            target.invulnerable_flag = refused;
+            let who = if at_player {
+                Who::Player
+            } else {
+                Who::Mob(pig)
+            };
+            strike(&mut game, attacker, who);
+            let heard = game.audio.capture.take().unwrap_or_default();
+            assert_eq!(
+                heard.iter().filter(|s| s.event == sound).count(),
+                usize::from(!refused),
+                "{kind} at {who:?}, refused {refused}"
+            );
+        }
+    }
+}
+
 /// `Hoglin.blockedByItem`: a blow a shield takes whole hurts nobody, but an
 /// adult still throws the defender: 1 attack knockback times 0.2 to 0.7
 /// sideways and up to half of it up. A baby does not.

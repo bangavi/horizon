@@ -2,3 +2,4 @@
 # PACKAGE TEST TARGET daily REASON, sorted.
 horizon-client game::combat::refused_blow_tests::a_hoglin_throws_only_a_target_it_hurt lib daily resources
 horizon-client game::combat::refused_blow_tests::a_hoglin_throws_the_player_who_blocks_it lib daily resources
+horizon-client game::combat::refused_blow_tests::an_attack_is_heard_only_when_it_hurt lib daily resources
