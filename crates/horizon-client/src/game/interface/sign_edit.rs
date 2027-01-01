@@ -10,7 +10,8 @@ use horizon_client::{
     containers::BlockEntity,
     hud::{HudBatch, rgba},
     items::ItemStack,
-    signs::{ClickAction, DYE_TEXT, click_action, editor_sprite},
+    mobs::sheep_dye::dye_color,
+    signs::{ClickAction, click_action, editor_sprite},
     ui::EditBox,
 };
 use horizon_protocol::packets::play::{self, Clientbound as C, Serverbound as S};
@@ -394,15 +395,10 @@ impl Game<'_> {
             return false;
         }
         let item = &*stack.item;
-        let dye = if item.ends_with("_dye") {
-            self.res
-                .items()
-                .get(&stack.item)
-                .and_then(|i| i.dye.clone())
-        } else {
-            None
-        };
-        let colour = dye.and_then(|d| DYE_TEXT.iter().position(|(n, _)| *n == d));
+        // DyeItem.tryApplyToSign: the stack's own `dye`.
+        let colour = (item.ends_with("_dye"))
+            .then(|| self.res.items().get(item).and_then(|i| i.dye.as_deref()))
+            .and_then(|default| dye_color(stack, default));
         if !matches!(
             item,
             "minecraft:honeycomb" | "minecraft:glow_ink_sac" | "minecraft:ink_sac"
@@ -435,8 +431,8 @@ impl Game<'_> {
                 return false;
             }
             match colour {
-                Some(c) if side.color != c as u8 => {
-                    side.color = c as u8;
+                Some(c) if side.color != c => {
+                    side.color = c;
                     "minecraft:item.dye.use"
                 }
                 None if item == "minecraft:glow_ink_sac" && !side.glowing => {

@@ -229,6 +229,40 @@ fn a_sign_a_builder_cannot_edit_passes_the_click_to_the_held_block() {
     assert_eq!(game.held().map(|s| s.count), Some(2), "nothing is used");
 }
 
+/// `DyeItem.tryApplyToSign` reads the stack's own `dye`: a red dye that says blue writes in blue,
+/// and one without the component colours nothing and isn't used up.
+#[test]
+fn a_sign_takes_the_dye_the_stack_itself_names() {
+    let mut resources = None;
+    let Some(mut game) = game(&mut resources) else {
+        return;
+    };
+    let removed = Tag::Compound(Default::default());
+    for (own, color, left) in [
+        (None, "red", 1),
+        (
+            Some(("minecraft:dye", Tag::String("blue".into()))),
+            "blue",
+            1,
+        ),
+        (Some(("!minecraft:dye", removed)), "black", 2),
+    ] {
+        let mut written = SignData::default();
+        written.front.lines[0] = "Stick".into();
+        let mut stack = ItemStack::new("minecraft:red_dye", 2);
+        if let Some((key, value)) = own {
+            stack.data_mut().set_other(key, Some(value));
+        }
+        click_sign_as(&mut game, GameMode::Survival, written, stack);
+        let Some(BlockEntity::Sign(sign)) = game.world.block_entities.get(&(2, 4, 3)) else {
+            panic!("the sign is gone");
+        };
+        let name = horizon_client::signs::DYE_TEXT[usize::from(sign.front.color)].0;
+        assert_eq!(name, color);
+        assert_eq!(game.held().map(|s| s.count), Some(left), "{color}");
+    }
+}
+
 /// #19359: the control socket's `signedit` reserves the sign for the
 /// acting player (`SignBlock.openTextEdit`), so the close that sends the
 /// text is not refused as a non-editor's update.
