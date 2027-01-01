@@ -1,0 +1,2 @@
+# Fireballs against carts, other projectiles and the top of the world, on a loaded game.
+horizon-client game::creatures::fireball_tests::a_small_fireball_primes_a_tnt_minecart lib daily resources

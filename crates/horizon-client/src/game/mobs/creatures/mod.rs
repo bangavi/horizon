@@ -1219,6 +1219,9 @@ mod enderman_anger_tests;
 #[cfg(test)]
 mod entity_sound_source_tests;
 #[cfg(test)]
+#[path = "tests/fireball_tests.rs"]
+mod fireball_tests;
+#[cfg(test)]
 #[path = "frame_projectile_tests.rs"]
 mod frame_projectile_tests;
 #[cfg(test)]

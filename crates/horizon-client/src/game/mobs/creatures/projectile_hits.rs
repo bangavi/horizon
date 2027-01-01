@@ -220,7 +220,8 @@ impl Game<'_> {
                     i,
                     amount,
                     creative,
-                    false,
+                    // `MinecartTNT.damageSourceIgnitesTnt`: a burning projectile.
+                    p.on_fire(),
                     super::minecarts::CartHit::projectile(p.owner, p.guest),
                 );
             }
