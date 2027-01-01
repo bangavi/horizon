@@ -71,6 +71,18 @@ impl Attack {
             None
         }
     }
+    /// `Player.hurtServer` / `LivingEntity.applyItemBlocking`: a hit of 0 still lands when the
+    /// projectile's weapon item is in `#knocks_back_players_even_with_zero_damage`.
+    pub fn weapon_knocks_back_on_zero_hit(
+        &self,
+        items: &crate::items::Items,
+        damage_type: &str,
+    ) -> bool {
+        self.is_projectile(self.projectile_direct(damage_type))
+            && self.projectile_weapon_item.as_ref().is_some_and(|item| {
+                items.item_in_tag("minecraft:knocks_back_players_even_with_zero_damage", item)
+            })
+    }
     /// The direct entity passed by the damage factory, not whichever entity is nearby.
     pub fn projectile_direct(&self, damage_type: &str) -> i32 {
         if let Some(direct) = self.direct {

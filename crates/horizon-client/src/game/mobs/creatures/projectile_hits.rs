@@ -65,10 +65,20 @@ impl Game<'_> {
                 who: Who::Player, ..
             } => {
                 let from = [p.previous.x, p.previous.y, p.previous.z];
+                let refused = self.combat.refuse_player_hit || self.own_projectile_refused(p);
+                let saved = std::mem::replace(&mut self.combat.refuse_player_hit, refused);
                 self.mob_hits_player(amount, from, "minecraft:thrown");
+                self.combat.refuse_player_hit = saved;
             }
             Hit::None | Hit::Block { .. } => {}
         }
+    }
+    /// `ServerPlayer.hurtServer` asks `canHarmPlayer` of the thrower too, when `p` comes back
+    /// to them.
+    fn own_projectile_refused(&self, p: &Projectile) -> bool {
+        p.owner == Some(Who::Player)
+            && p.guest == self.lan_acting
+            && !self.player_may_harm(self.player_team(), self.player_team())
     }
     /// `ThrownEnderpearl.onHitEntity` asks the struck player to take
     /// zero damage. The teleport belongs to the thrower independently.
@@ -82,10 +92,7 @@ impl Game<'_> {
             Some(self.target_name(super::commands::Target::Projectile(p.id)));
         // A pearl that comes back to its thrower still checks PvP and
         // friendly fire before the zero-damage contact.
-        let refused = refused
-            || (p.owner == Some(Who::Player)
-                && p.guest == self.lan_acting
-                && !self.player_may_harm(self.player_team(), self.player_team()));
+        let refused = refused || self.own_projectile_refused(p);
         let saved = std::mem::replace(&mut self.combat.refuse_player_hit, refused);
         self.mob_hits_player(
             0.0,

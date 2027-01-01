@@ -529,6 +529,7 @@ impl Game<'_> {
         attack.direct = self.combat.attack().direct;
         attack.position = from;
         attack.projectile_weapon = self.combat.attack().projectile_weapon.clone();
+        attack.projectile_weapon_item = self.combat.attack().projectile_weapon_item.clone();
         if let Some(a) = attacker.or(owner) {
             self.note_attacker(damage_type, a);
         }

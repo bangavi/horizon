@@ -54,6 +54,13 @@ impl Game<'_> {
                 arrow.fired_from_weapon.as_ref()
             }
         });
+        // `ThrowableBallProjectile.getWeaponItem`: the ball itself. Eggs and pearls have none.
+        attack.projectile_weapon_item = match shot.kind {
+            ProjectileKind::Snowball | ProjectileKind::IceBall | ProjectileKind::Thrown(_) => {
+                shot.thrown_stack().map(|stack| stack.item)
+            }
+            _ => weapon.map(|stack| stack.item.clone()),
+        };
         Self::set_projectile_weapon(attack, weapon);
     }
     /// Only listeners need a saved weapon copy; physical family classification never does.
