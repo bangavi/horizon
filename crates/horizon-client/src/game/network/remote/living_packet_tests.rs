@@ -1,5 +1,5 @@
 //! What `ClientPacketListener` and the entities do with a server's packets about entities: the
-//! death event, synced health, pickups and teleports.
+//! death event, synced health, pickups and teleports; and about the local player's items.
 use super::super::native_client_session::tests::logged_client;
 use super::super::native_entity_refs::tests::with_client_game;
 use super::*;
@@ -239,5 +239,24 @@ fn a_teleport_sets_the_motion_and_adds_relative_angles() {
                 pitch: 20.0,
             }
         );
+    });
+}
+
+/// `ClientPacketListener.handleSetCursorItem` leaves the cursor alone while a
+/// `CreativeModeInventoryScreen` is open.
+#[test]
+#[ignore = "daily"]
+fn the_creative_screen_keeps_its_cursor_item() {
+    with_client_game(|game| {
+        let _server = logged_client(game);
+        game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 64.0, 0.5)).unwrap());
+        game.carried = Some(ItemStack::new("minecraft:stone", 5));
+        let empty = || C::SetCursorItem(play::SetCursorItem { item: None });
+        game.screen = Screen::Creative;
+        game.handle_packet(empty()).unwrap();
+        assert_eq!(game.carried.as_ref().map(|s| s.count), Some(5));
+        game.screen = Screen::Inventory;
+        game.handle_packet(empty()).unwrap();
+        assert!(game.carried.is_none());
     });
 }

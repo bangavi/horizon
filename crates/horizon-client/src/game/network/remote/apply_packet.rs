@@ -438,7 +438,10 @@ impl Game<'_> {
             C::SetCursorItem(p) => {
                 let stack = self.to_stack(&p.item);
                 self.tutorial_get_item(stack.as_ref());
-                self.carried = stack;
+                // handleSetCursorItem: the creative screen's cursor is its own.
+                if self.screen != Screen::Creative {
+                    self.carried = stack;
+                }
             }
             C::SetPlayerInventory(p) => self.apply_set_player_inventory_packet(p),
             C::ContainerSetData(p) if self.open_menu_name(p.container) == "minecraft:lectern" => {
