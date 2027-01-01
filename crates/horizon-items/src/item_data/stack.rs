@@ -68,6 +68,19 @@ impl ItemStack {
         }
         info.and_then(|info| info.tooltip_display.as_ref())
     }
+    /// The `block_transformer` registry entry `Item.useOn` applies: the stack's own, else its
+    /// item's unless the stack removes it.
+    pub fn block_transformer(&self, info: Option<&ItemInfo>) -> Option<String> {
+        if let Some(data) = self.data() {
+            if data.other("!minecraft:block_transformer").is_some() {
+                return None;
+            }
+            if let Some(Tag::String(id)) = data.other("minecraft:block_transformer") {
+                return Some(id.to_string_lossy());
+            }
+        }
+        info.and_then(|info| info.block_transformer.clone())
+    }
     /// Whether the stack carries component `id`: its own data sets it, or its item has it by
     /// default and the stack's changes don't remove it (a `!id` entry). Reads the live
     /// components, so nothing is encoded.

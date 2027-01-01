@@ -2,6 +2,32 @@
 
 use super::*;
 
+/// The items whose class has a `useOn` that never reaches `Item.useOn`, so a
+/// `block_transformer` given to one does nothing.
+fn overrides_use_on(info: &horizon_client::items::ItemInfo) -> bool {
+    let id = info.template.as_deref().unwrap_or(&info.id);
+    info.block.is_some()
+        || info.cushion_color.is_some()
+        || id.ends_with("_spawn_egg")
+        || id.ends_with("minecart")
+        || id.ends_with("item_frame")
+        || id.ends_with("potion")
+        || matches!(
+            id,
+            "minecraft:bone_meal"
+                | "minecraft:brush"
+                | "minecraft:debug_stick"
+                | "minecraft:end_crystal"
+                | "minecraft:ender_eye"
+                | "minecraft:fire_charge"
+                | "minecraft:firework_rocket"
+                | "minecraft:flint_and_steel"
+                | "minecraft:honeycomb"
+                | "minecraft:lead"
+                | "minecraft:painting"
+        )
+}
+
 impl Game<'_> {
     /// The cauldron at `pos`, and whether water is above it
     /// (`CauldronInteractions.isUnderWater`).
@@ -166,11 +192,11 @@ impl Game<'_> {
                 .unwrap_or(false)
             }
         }
-        let id = self
-            .items()
-            .get(&stack.item)
-            .and_then(|item| item.block_transformer.as_deref());
-        let id = dispenser.as_ref().map(|(id, _)| *id).or(id)?;
+        let info = self.items().get(&stack.item);
+        let own = stack
+            .block_transformer(info)
+            .filter(|_| !info.is_some_and(overrides_use_on));
+        let id = dispenser.as_ref().map(|(id, _)| *id).or(own.as_deref())?;
         // playerHasBlockingItemUseIntent: a shield in the off hand is raised
         // instead, unless sneaking.
         if blocking {

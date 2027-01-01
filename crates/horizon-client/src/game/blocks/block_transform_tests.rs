@@ -100,3 +100,58 @@ fn tilling_rooted_dirt_drops_the_loot_tables_hanging_roots() {
         assert_eq!(held.damage, 1, "the non-stackable hoe was hurt by one");
     });
 }
+
+/// `Item.useOn` reads the stack's `block_transformer`: any item can carry one, a removed one is
+/// no longer there, and a block item's own `useOn` never asks for it.
+#[test]
+#[ignore = "daily"]
+fn a_stack_uses_its_own_block_transformer() {
+    native_guest_turn_tests::with_guests(|game| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+        let id = |name: &str| Tag::String(name.into());
+        let own = |item: &str, component: &str, value: Tag| {
+            let mut stack = ItemStack::new(item, 1);
+            stack.data_mut().set_other(component, Some(value));
+            stack
+        };
+        let key = "minecraft:block_transformer";
+        let removed = own(
+            "minecraft:iron_axe",
+            "!minecraft:block_transformer",
+            Tag::compound([] as [(&str, Tag); 0]),
+        );
+        let log = "minecraft:oak_log";
+        for (stack, block, made) in [
+            (
+                own("minecraft:stick", key, id("minecraft:axe")),
+                log,
+                Some("minecraft:stripped_oak_log"),
+            ),
+            (removed, log, None),
+            (
+                own("minecraft:iron_axe", key, id("minecraft:hoe")),
+                log,
+                None,
+            ),
+            (
+                own("minecraft:iron_axe", key, id("minecraft:hoe")),
+                "minecraft:dirt",
+                Some("minecraft:farmland"),
+            ),
+            (
+                own("minecraft:oak_planks", key, id("minecraft:axe")),
+                log,
+                None,
+            ),
+        ] {
+            let registry = &game.pack.assets.registry;
+            let state = registry.default_state(block).unwrap();
+            let made = made.map(|name| registry.default_state(name).unwrap());
+            game.world.set(0, 64, 0, state).unwrap();
+            let transform = game.block_transform(&stack, &hit_on([0, 64, 0]));
+            assert_eq!(transform.map(|t| t.0), made, "{stack:?} on {block}");
+        }
+    });
+}
