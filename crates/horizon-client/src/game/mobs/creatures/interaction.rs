@@ -284,6 +284,18 @@ impl Game<'_> {
         });
         let cookie_attack = (species == Species::Parrot && parrot_poisonous)
             .then(|| self.attack_of_who(Some(horizon_client::mobs::Who::Player)));
+        // `getBodyArmorItem().isValidRepairItem`: the worn stack's own `repairable`.
+        let repairs_armor = self.mobs[index].species() == Species::Wolf
+            && (self.mobs[index].extra.body_stack())
+                .zip(held.as_ref())
+                .is_some_and(|(armor, material)| {
+                    horizon_client::stations::is_valid_repair_item(
+                        &self.stations().enchantments,
+                        self.res.items(),
+                        armor,
+                        material,
+                    )
+                });
         let m = &mut self.mobs[index];
         if !m.alive() {
             return Ok(false);
@@ -455,10 +467,10 @@ impl Game<'_> {
                 eat = Some(("item.armor.equip_wolf", 1.0, 1.0));
                 equipped = true;
             }
-            // Wolf.mobInteract: an armadillo scute repairs a sitting wolf's
-            // armor by an eighth of its durability.
+            // Wolf.mobInteract: what repairs its armor (an armadillo scute) gives a
+            // sitting wolf's an eighth of its durability back.
             Species::Wolf
-                if item == "minecraft:armadillo_scute"
+                if repairs_armor
                     && m.extra.tame
                     && m.extra.owner == Some(acting)
                     && m.extra.sitting

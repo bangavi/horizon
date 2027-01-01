@@ -138,6 +138,37 @@ fn wolf_armor_put_on_and_repaired_is_heard_on_the_wolfs_source() {
     });
 }
 
+/// `Wolf.mobInteract` asks `getBodyArmorItem().isValidRepairItem`: armour whose own `repairable`
+/// names sticks takes an eighth of its 64 points back for a stick, and nothing for a scute,
+/// which makes the wolf stand up instead.
+#[test]
+#[ignore = "daily"]
+fn the_worn_armours_own_repairable_names_what_repairs_it() {
+    use horizon_core::nbt::Tag;
+    fixture(|game| {
+        let index = spawn(game, "minecraft:wolf", 7);
+        let mut armor = ItemStack::new("minecraft:wolf_armor", 1);
+        let sticks = Tag::compound([("items", Tag::String("minecraft:stick".into()))]);
+        (armor.data_mut()).set_other("minecraft:repairable", Some(sticks));
+        armor.damage = 20;
+        let owner = game.acting_player_uuid();
+        let extra = &mut game.mobs[index].extra;
+        extra.tame = true;
+        extra.owner = Some(owner);
+        extra.sitting = true;
+        extra.set_body_stack(Some(armor));
+        for (item, damage, sitting) in [
+            ("minecraft:stick", 12, true),
+            ("minecraft:armadillo_scute", 12, false),
+        ] {
+            game.inventory[0] = Some(ItemStack::new(item, 1));
+            assert!(game.interact_mob(target(7)).unwrap());
+            let extra = &game.mobs[index].extra;
+            assert_eq!((extra.body_damage(), extra.sitting), (damage, sitting));
+        }
+    });
+}
+
 /// `Mob.attemptToShearEquipment`: `this.playSound(equippable.shearingSound())`
 /// on the mob's own source.
 #[test]
