@@ -238,8 +238,8 @@ impl Game<'_> {
             .ui
             .rules
             .bool_at(horizon_client::gamerules::vanilla::ENDER_PEARLS_VANISH_ON_DEATH);
-        // `#minecraft:redirectable_projectile`'s members this tick: what a
-        // pearl, arrow or trident may strike (`Projectile.isPickable`).
+        // `#minecraft:redirectable_projectile`'s members this tick: what
+        // another projectile may strike (`Projectile.isPickable`).
         let redirectable_types = self.redirectable_types();
         // The projectiles of those types, listed once for the whole pass
         // (recomputed below if a per-entity hook changes the list), so each
@@ -350,14 +350,13 @@ impl Game<'_> {
                 horizon_core::jmath::floor_i32(at.z) >> 4,
             );
             horizon_threads::work::set_entity(horizon_threads::work::entity_id(current_kind));
-            // A ghast's fireball or a wind charge is pickable, so a pearl, an
-            // arrow or a trident can strike it (`Projectile.isPickable`,
+            // A ghast's fireball or a wind charge is pickable, so every other
+            // projectile can strike it (`Projectile.isPickable`,
             // `Projectile.onHit`).
             winds.clear();
             // A stuck arrow reads no box this tick (`arrows::reads_targets`).
-            if matches!(projectiles[i].kind, ProjectileKind::EnderPearl)
-                || projectiles[i].arrow.is_some()
-                    && horizon_client::arrows::reads_targets(&projectiles[i])
+            if projectiles[i].arrow.is_none()
+                || horizon_client::arrows::reads_targets(&projectiles[i])
             {
                 pickable_projectile_hitboxes_with_tags_into(
                     &projectiles,
@@ -1100,7 +1099,8 @@ pub(super) fn redirectable_projectile_indices(
 
 /// The boxes of the redirectable projectiles a projectile's tick can strike:
 /// of `candidates` ([`redirectable_projectile_indices`] of `projectiles`),
-/// those still alive and redirectable, not `skip` itself.
+/// those still alive and redirectable, not `skip` itself. A wind charge never
+/// strikes another one (`AbstractWindCharge.canHitEntity`).
 pub(super) fn pickable_projectile_hitboxes_with_tags_into(
     projectiles: &[Projectile],
     candidates: &[usize],
@@ -1109,13 +1109,23 @@ pub(super) fn pickable_projectile_hitboxes_with_tags_into(
     redirectable: &std::collections::HashSet<String>,
     out: &mut Vec<(Who, Aabb)>,
 ) {
+    let wind = |p: &Projectile| {
+        matches!(
+            p.kind,
+            ProjectileKind::WindCharge | ProjectileKind::BreezeWindCharge
+        )
+    };
+    let by_wind = wind(&projectiles[skip]);
     out.clear();
     out.extend(
         candidates
             .iter()
             .map(|&j| (j, &projectiles[j]))
             .filter(|(j, q)| {
-                *j != skip && alive[*j] && super::deflect::redirectable_in(q, redirectable)
+                *j != skip
+                    && alive[*j]
+                    && !(by_wind && wind(q))
+                    && super::deflect::redirectable_in(q, redirectable)
             })
             .map(|(j, q)| (Who::Mob(PICKABLE_PROJECTILE_IDS + j as u32), q.aabb())),
     );

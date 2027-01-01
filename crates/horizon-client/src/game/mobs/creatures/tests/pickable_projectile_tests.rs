@@ -73,6 +73,25 @@ fn a_ghast_fireball_is_pickable_like_a_wind_charge() {
     assert_eq!(struck(&list, &packed), vec![1, 6]);
 }
 
+/// `AbstractWindCharge.canHitEntity` refuses the other wind charges, and only them.
+#[test]
+fn a_wind_charge_strikes_a_ghast_fireball_but_no_wind_charge() {
+    let at = Vec3::new(0.0, 100.0, 0.0);
+    let fired = |kind| Projectile::fireball(kind, at, None, [1.0, 0.0, 0.0]);
+    let list = vec![
+        fired(ProjectileKind::WindCharge),
+        fired(ProjectileKind::WindCharge),
+        fired(ProjectileKind::BreezeWindCharge),
+        fired(ProjectileKind::LargeFireball { power: 1 }),
+    ];
+    let vanilla = members(&[
+        "minecraft:fireball",
+        "minecraft:wind_charge",
+        "minecraft:breeze_wind_charge",
+    ]);
+    assert_eq!(struck(&list, &vanilla), vec![3]);
+}
+
 /// `Ghast.hurtServer`: only a direct `LargeFireball` hit from a player
 /// reflects (1000 damage); a player's small fireball deals ordinary
 /// fire damage, which the ghast's fire immunity refuses.
