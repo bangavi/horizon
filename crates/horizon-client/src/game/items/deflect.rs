@@ -246,6 +246,16 @@ impl Game<'_> {
             return;
         }
         let sweep = self.sweep_before_hit("minecraft:shulker_bullet", false);
+        let p = self.hurt_shulker_bullet(i);
+        self.vehicle_attack_sounds(p.aabb(), sweep, magic.then_some(p.id as i32));
+        self.set_player_hurt_target(None);
+        self.reset_attack_strength();
+        self.swing_arm();
+    }
+
+    /// `ShulkerBullet.hurtServer`, which any damage passes: the hurt sound, fifteen
+    /// crit particles and `destroy`. Returns the bullet, now out of the level.
+    pub(super) fn hurt_shulker_bullet(&mut self, i: usize) -> Projectile {
         let p = self.remove_projectile_at(i);
         let at = [p.position.x, p.position.y, p.position.z];
         self.audio
@@ -257,10 +267,7 @@ impl Game<'_> {
             self.lan_level_particles(&options, at, [0.2, 0.2, 0.2], 0.0, 15, None);
         }
         self.shulker_bullet_destroyed(&p);
-        self.vehicle_attack_sounds(p.aabb(), sweep, magic.then_some(p.id as i32));
-        self.set_player_hurt_target(None);
-        self.reset_attack_strength();
-        self.swing_arm();
+        p
     }
 
     /// `ShulkerBullet.destroy`, after the bullet is discarded:

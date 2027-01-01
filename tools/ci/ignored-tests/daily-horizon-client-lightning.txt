@@ -1,1 +1,3 @@
+horizon-client game::lightning::tests::lightning_blows_up_an_end_crystal lib daily resources
+horizon-client game::lightning::tests::lightning_destroys_a_shulker_bullet lib daily resources
 horizon-client game::lightning::tests::lightning_targets_an_armor_stand_by_its_box lib daily resources

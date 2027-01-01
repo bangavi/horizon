@@ -592,3 +592,63 @@ fn a_mod_spares_one_pig_from_the_bolt() {
         });
     });
 }
+
+/// `EndCrystal.hurtServer`: lightning's 5 damage removes a crystal in the bolt's box,
+/// which blows up where it stood. An `Invulnerable` one stays.
+#[test]
+#[ignore = "daily"]
+fn lightning_blows_up_an_end_crystal() {
+    super::super::native_entity_refs::tests::with_game(|game| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        for (id, x) in [(41, 7.5), (42, 10.5)] {
+            let at = Vec3::new(x, 64.0, 8.5);
+            let mut crystal = super::super::dragon::Crystal::new(id, at, false, 0);
+            crystal.invulnerable = id == 42;
+            game.crystals.push(crystal);
+        }
+        game.audio.capture = Some(Vec::new());
+        game.thunder_hit(&mut Bolt::struck_at(77, [8.5, 64.0, 8.5]));
+        let left: Vec<u32> = game.crystals.iter().map(|c| c.id).collect();
+        assert_eq!(left, [42]);
+        let blasts: Vec<_> = (game.audio.capture.take().unwrap().into_iter())
+            .filter(|s| s.event == "minecraft:entity.generic.explode")
+            .map(|s| s.position)
+            .collect();
+        assert_eq!(blasts, [[7.5, 64.0, 8.5]]);
+    });
+}
+
+/// `ShulkerBullet.hurtServer`: any damage destroys it, lightning's too, while
+/// `Projectile.hurtServer` leaves a snowball in flight.
+#[test]
+#[ignore = "daily"]
+fn lightning_destroys_a_shulker_bullet() {
+    use horizon_client::projectiles::Projectile;
+    super::super::native_entity_refs::tests::with_game(|game| {
+        let bullet = ProjectileKind::ShulkerBullet {
+            target: None,
+            dir: None,
+            steps: 0,
+            delta: [0.0; 3],
+            seed: 0,
+        };
+        for kind in [bullet, ProjectileKind::Snowball] {
+            game.add_projectile(Projectile::new(kind, Vec3::new(8.5, 65.0, 8.5), None));
+        }
+        game.audio.capture = Some(Vec::new());
+        game.thunder_hit(&mut Bolt::struck_at(77, [8.5, 64.0, 8.5]));
+        let left: Vec<_> = (game.creatures.projectiles.iter())
+            .map(|p| p.kind.clone())
+            .collect();
+        assert_eq!(left, [ProjectileKind::Snowball]);
+        let heard = game.audio.capture.take().unwrap();
+        assert!(
+            heard
+                .iter()
+                .any(|s| s.event == "minecraft:entity.shulker_bullet.hurt"),
+            "{heard:?}"
+        );
+    });
+}

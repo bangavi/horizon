@@ -9,7 +9,8 @@ use super::{
     minecarts::CartHit,
 };
 use horizon_client::advancements::EntityView;
-use horizon_client::mobs::{Damage, Mob, conversion};
+use horizon_client::mobs::{Damage, DamageKind, Mob, conversion};
+use horizon_client::projectiles::ProjectileKind;
 use horizon_core::{
     geometry::{Aabb, Vec3},
     position::BlockPos,
@@ -556,6 +557,31 @@ impl Game<'_> {
                 None,
                 Some(at),
             );
+        }
+        let bullets: Vec<u32> = (self.creatures.projectiles.iter())
+            .filter(|p| matches!(p.kind, ProjectileKind::ShulkerBullet { .. }))
+            .filter(|p| strike.intersects(p.aabb()))
+            .map(|p| p.id)
+            .collect();
+        for id in bullets {
+            if self.lightning_may_strike(id, bolt)
+                && let Some(i) = (self.creatures.projectiles.iter()).position(|p| p.id == id)
+            {
+                self.hurt_shulker_bullet(i);
+            }
+        }
+        // `EndCrystal.hurtServer`. Last, as its blast reaches what the bolt struck. The
+        // others `getEntities` lists take nothing from `thunderHit` (armor stands, frames,
+        // paintings, knots), or their `hurtServer` does nothing (TNT, falling blocks).
+        let crystals: Vec<u32> = (self.crystals.iter())
+            .filter(|c| strike.intersects(c.bounds()))
+            .map(|c| c.id)
+            .collect();
+        for id in crystals {
+            if self.crystals.iter().any(|c| c.id == id) && self.lightning_may_strike(id, bolt) {
+                let kind = DamageKind::LightningBolt;
+                self.command_damage_crystal(id, "minecraft:lightning_bolt", kind, None, None, None);
+            }
         }
         self.native_leaves_flush();
         struck
