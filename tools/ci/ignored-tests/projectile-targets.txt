@@ -7,3 +7,4 @@ horizon-client game::creatures::frame_projectile_tests::an_arrow_breaks_painting
 horizon-client game::fishing::root_vehicle_tests::a_flying_hook_catches_an_item_frame_and_a_falling_block lib daily resources
 horizon-client game::fireworks::impact_tests::a_rocket_blast_spares_the_stand_behind_a_wall lib daily resources
 horizon-client game::fireworks::impact_tests::a_rocket_goes_off_on_boats_and_stands_and_its_blast_breaks_the_stand lib daily resources
+horizon-client game::creatures::frame_projectile_tests::a_snowball_thrown_down_spares_only_the_throwers_own_cushion lib daily resources

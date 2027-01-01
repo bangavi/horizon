@@ -473,9 +473,11 @@ impl Game<'_> {
                         if cache.free_stands {
                             self.drop_no_physics_stands(&p.kind, &mut near);
                         }
+                        let (who, boxes) = self.projectile_owner_tree(p, &near);
                         p.tick(&ProjWorld {
                             w: &w,
                             targets: &near,
+                            owner_tree: Some((&who, &boxes)),
                             border,
                         })
                     };

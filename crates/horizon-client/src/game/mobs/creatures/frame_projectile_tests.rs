@@ -2,7 +2,9 @@
 //! gives the item up, an empty frame breaks, and a fixed one refuses the hit.
 use crate::game::Game;
 use horizon_client::chunk::Chunk;
+use horizon_client::items::ItemStack;
 use horizon_client::mobs::Who;
+use horizon_client::motion::PlayerMotion;
 use horizon_client::projectiles::{Hit, Projectile, ProjectileKind};
 use horizon_core::geometry::Vec3;
 use horizon_core::position::ChunkPos;
@@ -298,4 +300,48 @@ fn an_arrow_bounces_off_a_falling_block() {
     shoot(&mut game, 8.5);
     assert_eq!(game.falling.len(), 1);
     assert!(game.creatures.projectiles[0].position.x < 2.01);
+}
+
+/// `Projectile.canHitEntity`: until a projectile has left its owner it can't hit
+/// what the owner rides. A snowball thrown straight down passes the thrower's own
+/// cushion, a player's or a mob's, and breaks one they are not seated on.
+#[test]
+#[ignore = "daily"]
+fn a_snowball_thrown_down_spares_only_the_throwers_own_cushion() {
+    let mut resources = None;
+    let mut game = game(&mut resources);
+    let snowball = ItemStack::new("minecraft:snowball", 1);
+    let down = |game: &mut Game<'_>, by_mob: bool, seated: bool| {
+        game.cushions.retain(|_| false);
+        game.mobs.retain(|_| false);
+        (game.player, game.riding) = (None, None);
+        assert!(game.run_command("summon minecraft:cushion 2.5 64 8.5"));
+        let cushion = seated.then(|| game.cushions[0].id);
+        if by_mob {
+            assert!(game.run_command("summon minecraft:pig 2.5 64.2 8.5 {NoAI:1b}"));
+            let pig = game.mobs.last().unwrap().id;
+            let mob = game.mobs.iter_mut().find(|m| m.id == pig).unwrap();
+            mob.extra.mount = cushion;
+            let from = Vec3::new(2.5, 65.5, 8.5);
+            let mut p = Projectile::new(ProjectileKind::Snowball, from, Some(Who::Mob(pig)));
+            p.velocity = Vec3::new(0.0, -1.5, 0.0);
+            game.spawn_mob_projectile(p);
+        } else {
+            let y = if seated { 64.0 } else { 65.5 };
+            let at = Vec3::new(2.5, y, 8.5);
+            game.player = Some(PlayerMotion::new(game.motion, at).unwrap());
+            game.riding = cushion;
+            game.pitch = 90.0;
+            assert!(game.throw_item(&snowball).unwrap());
+        }
+        for _ in 0..10 {
+            game.tick_projectiles().unwrap();
+        }
+        assert!(game.creatures.projectiles.is_empty(), "it broke");
+        game.cushions.len()
+    };
+    for by_mob in [false, true] {
+        assert_eq!(down(&mut game, by_mob, true), 1, "mob: {by_mob}");
+        assert_eq!(down(&mut game, by_mob, false), 0, "mob: {by_mob}");
+    }
 }

@@ -888,6 +888,7 @@ impl Game<'_> {
         let block = (super::creatures::ProjWorld {
             w: &w,
             targets: &[],
+            owner_tree: None,
             border: Some(self.border.bounds()),
         })
         .clip_falling(from, to, r.fall_distance);
