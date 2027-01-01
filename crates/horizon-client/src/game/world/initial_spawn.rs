@@ -342,6 +342,10 @@ impl Game<'_> {
                 return Ok(Some(position));
             }
         }
+        // `BlockPos.ZERO.above(80)`.
+        if self.world_debug {
+            return Ok(Some([0, 80, 0]));
+        }
         let ((ox, oz), height) = match self.spawn_origin {
             Some(origin) => origin,
             None => *self.spawn_origin.insert(self.spawn_origin()?),
@@ -421,6 +425,10 @@ impl Game<'_> {
     /// dedicated server: not resident, its light may still be coming).
     pub(in crate::game) fn place_bonus_chest(&mut self, origin: [i32; 3]) -> Result<()> {
         use horizon_client::containers::BlockEntity;
+        // setInitialSpawn places none in a Debug world.
+        if self.world_debug {
+            return Ok(());
+        }
         let (cx, cz) = (origin[0] >> 4, origin[2] >> 4);
         let loaded = if self.is_dedicated_server() {
             self.world.chunks.contains_key(&(cx, cz))

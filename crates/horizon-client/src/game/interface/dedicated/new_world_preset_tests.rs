@@ -39,3 +39,23 @@ fn a_new_dedicated_world_remembers_a_packs_preset_by_name() {
     assert_eq!(saved("fixture:islands").as_deref(), Some("fixture:islands"));
     assert_eq!(saved("minecraft:normal"), None);
 }
+
+/// DedicatedServer.initServer sets server.properties' game mode before `createLevels`, where
+/// `setupDebugLevel` puts a new Debug world in Spectator. At every later start the file wins.
+#[test]
+#[ignore = "daily"]
+fn a_new_debug_world_starts_in_spectator_whatever_server_properties_says() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("server.properties");
+    std::fs::write(&file, "gamemode=creative\n").unwrap();
+    let props =
+        super::ServerProperties::from_file(&file, &mut super::SystemEntropy::default()).unwrap();
+    let mut resources = None;
+    let mut game = server_game(&mut resources);
+    game.world_debug = true;
+    for (new_world, mode) in [(true, 3), (false, 1)] {
+        (game.level.creative, game.level.game_mode) = (false, 3);
+        game.apply_dedicated_properties(&props, new_world).unwrap();
+        assert_eq!(game.level.mode(), mode, "new world: {new_world}");
+    }
+}

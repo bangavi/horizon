@@ -32,7 +32,7 @@ impl Game<'_> {
         };
         let config = HubConfig {
             allow_flight: props.allow_flight,
-            default_game_mode: props.game_mode,
+            default_game_mode: self.level.mode(),
             guest_commands: true,
             force_game_mode: props.force_game_mode,
             hardcore: self.level.hardcore,

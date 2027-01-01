@@ -358,10 +358,12 @@ impl WorldOptions {
         !self.hardcore && self.bonus_chest
     }
     pub fn world_gen(&self) -> crate::save::WorldGen {
+        // `isGenerateStructures` and `isBonusChest`: neither in a Debug world.
+        let debug = self.preset_id() == crate::save::WorldPreset::Debug.id();
         crate::save::WorldGen {
             preset: self.world_type,
-            structures: self.structures,
-            bonus_chest: self.bonus_chest(),
+            structures: self.structures && !debug,
+            bonus_chest: self.bonus_chest() && !debug,
         }
     }
     /// The biome the single-biome preset fixes, as

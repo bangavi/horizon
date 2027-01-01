@@ -373,6 +373,20 @@ impl WorldRequest {
             pack,
             options,
         );
+        if created
+            && level
+                .world_gen(&save_root)
+                .is_some_and(|w| w.preset == horizon_client::save::WorldPreset::Debug)
+        {
+            // CreateWorldScreen.onCreate and createLevelSettings: the screen's choices do not
+            // reach a Debug world.
+            if create.is_some() {
+                level.hardcore = false;
+                level.allow_commands = Some(true);
+                level.game_rules.clear();
+            }
+            horizon_client::debugworld::set_up_level(&mut level);
+        }
         // A new world's pack selection lives in memory until the first metadata write.
         // Resolve its opening level against those packs first, so a rejected generator
         // does not publish dimensions or create level.dat (including a native guard).

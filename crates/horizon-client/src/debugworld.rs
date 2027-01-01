@@ -11,6 +11,25 @@ pub const HEIGHT: i32 = 70;
 /// `DebugLevelSource.BARRIER_HEIGHT`.
 pub const BARRIER_HEIGHT: i32 = 60;
 
+/// `MinecraftServer.setupDebugLevel`, which a Debug world gets when it is made: Spectator mode,
+/// Normal difficulty, locked, at noon, with four rules turned off.
+pub fn set_up_level(level: &mut crate::save::Level) {
+    level.set_difficulty(2);
+    level.difficulty_locked = true;
+    for rule in [
+        "advance_weather",
+        "advance_time",
+        "spawn_wandering_traders",
+        "tnt_explodes",
+    ] {
+        level.game_rules.insert(rule.into(), 0);
+    }
+    // `ClockTimeMarkers.NOON`.
+    level.day_time = 6000;
+    level.creative = false;
+    level.game_mode = 3;
+}
+
 /// The debug world's generator: every block state in registry order
 /// (`ALL_BLOCKS`) on a square grid, one every other block, at `HEIGHT`.
 pub struct DebugTerrain {

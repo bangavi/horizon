@@ -227,6 +227,10 @@ impl Game<'_> {
         let wg = self.level.world_gen(&save_root);
         self.world_flat = wg.is_some_and(|w| w.preset == horizon_client::save::WorldPreset::Flat);
         self.world_debug = wg.is_some_and(|w| w.preset == horizon_client::save::WorldPreset::Debug);
+        // MinecraftServer.createLevels: a Debug world starts frozen every time it is opened.
+        if self.world_debug {
+            self.clock.set_frozen(true);
+        }
         self.block_ticks = self.levels.new_ticks(self.level.seed as i32);
         // The level's alias reaches its ticks at once, before a level-load handler schedules any.
         self.block_ticks

@@ -128,6 +128,8 @@ fn recreating_a_debug_world_preset_keeps_its_hidden_type() {
         panic!("create action")
     };
     assert_eq!(options.world_gen().preset, crate::save::WorldPreset::Debug);
+    // `WorldCreationUiState.isGenerateStructures`: a Debug world has none.
+    assert!(options.structures && !options.world_gen().structures);
 }
 
 fn recreate_builtin_preset_for_edit(f: &mut Fixture, preset: crate::save::WorldPreset) -> Tag {

@@ -231,7 +231,7 @@ impl Game<'_> {
         Ok((feature_seed_salt, structure_seed_salt))
     }
 
-    fn apply_dedicated_properties(
+    pub(super) fn apply_dedicated_properties(
         &mut self,
         props: &ServerProperties,
         new_world: bool,
@@ -249,7 +249,10 @@ impl Game<'_> {
         // DedicatedServer.initServer: worldData.setGameType; forceDifficulty.
         // `load_world` restored difficulty from level.dat; server.properties wins
         // (vanilla's forceDifficulty), including health_rules used for despawn (arismoko/horizon#4694).
-        self.set_default_game_mode(props.game_mode);
+        // createLevels comes after it, so a new Debug world stays in setupDebugLevel's Spectator.
+        if !(new_world && self.world_debug) {
+            self.set_default_game_mode(props.game_mode);
+        }
         // MinecraftServer.setDifficulty: a hardcore world is always hard.
         self.ui.difficulty = if self.level.hardcore {
             3
