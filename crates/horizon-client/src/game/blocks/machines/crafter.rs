@@ -344,16 +344,26 @@ impl Game<'_> {
     /// The grid's current recipe result (`CrafterMenu.refreshRecipeResult`).
     pub(in crate::game) fn crafter_result(&self) -> Option<ItemStack> {
         let key = self.container?;
-        let c = self.crafter_at(key)?;
-        self.recipes()
-            .find_for(
-                &self.loop_context,
-                horizon_client::crafting::Crafter::block([key.0, key.1, key.2]),
-                &c.items,
-                3,
-                &|_| None,
-            )
+        self.crafter_result_of(key, &self.crafter_at(key)?.items)
+    }
+    /// What the crafter at `key` makes of `grid` (`CrafterBlock.getPotentialResults`,
+    /// then `assemble`), with the level's maps: `MapExtendingRecipe.matches` reads the scale.
+    pub(in crate::game) fn crafter_result_of(
+        &self,
+        key: Pos,
+        grid: &[Option<ItemStack>],
+    ) -> Option<ItemStack> {
+        let maps = self.level_maps();
+        let found = self.recipes().find_for(
+            &self.loop_context,
+            horizon_client::crafting::Crafter::block([key.0, key.1, key.2]),
+            grid,
+            3,
+            &|id| maps.state(id).map(|(_, scale)| scale),
+        );
+        found
             .map(|(_, result)| result)
+            .filter(|result| result.count > 0)
     }
     pub(in crate::game) fn crafter_open(&self) -> bool {
         matches!(self.container_kind(), Some(BlockEntity::Crafter(_)))
@@ -635,6 +645,39 @@ mod tests {
             game.world.modified.contains(&(0, 0)),
             "the toggled slot left the chunk unmarked"
         );
+    }
+    /// `MapExtendingRecipe.matches` and `assemble`: paper around a map below scale 4
+    /// shows that map with `MapPostProcessing.SCALE`; at scale 4 there is no result.
+    #[test]
+    #[ignore = "daily"]
+    fn the_preview_extends_a_map_up_to_scale_four() {
+        use crate::game::game_tests::tests::server_game;
+        let mut resources = None;
+        let mut game = server_game(&mut resources);
+        let key = (2, 4, 3);
+        game.container = Some(key);
+        for (scale, extends) in [(3, true), (4, false)] {
+            let id = game.new_map_id(crate::game::maps::MapData::fresh(
+                4.5,
+                4.5,
+                scale,
+                "minecraft:overworld",
+            ));
+            let mut map = ItemStack::new("minecraft:filled_map", 1);
+            map.data_mut().map_id = Some(id);
+            let mut items = std::array::from_fn(|_| stack("minecraft:paper", 1));
+            items[4] = Some(map.clone());
+            game.world.block_entities.insert(
+                key,
+                BlockEntity::Crafter(Crafter {
+                    items,
+                    ..Crafter::default()
+                }),
+            );
+
+            map.data_mut().map_post_processing = Some(1);
+            assert_eq!(game.crafter_result(), extends.then_some(map), "{scale}");
+        }
     }
     #[test]
     fn hoppers_fill_the_smaller_stacks_first() {

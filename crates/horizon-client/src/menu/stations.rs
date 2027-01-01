@@ -87,9 +87,25 @@ pub(super) fn set_slot_state(menu: &mut Menu, slot: usize, enabled: bool) {
 
 pub(super) fn crafter_result(menu: &mut Menu, env: &Env) {
     menu.touch();
+    // `MapExtendingRecipe.matches` reads the scale of the level's map.
+    let map_scale = |id| {
+        env.maps
+            .and_then(|maps| maps.state(id))
+            .map(|(_, scale)| scale)
+    };
+    let crafter = menu.state.block_pos.map_or(
+        crate::crafting::Crafter::NOBODY,
+        crate::crafting::Crafter::block,
+    );
     menu.state.containers[RESULT][0] = env
         .recipes
-        .find(env.loop_context, &menu.state.containers[MAIN], 3)
+        .find_for(
+            env.loop_context,
+            crafter,
+            &menu.state.containers[MAIN],
+            3,
+            &map_scale,
+        )
         .map(|(_, stack)| stack)
         .filter(|s| s.count > 0);
 }

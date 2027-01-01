@@ -61,6 +61,30 @@ impl Maps for TestMaps {
     }
 }
 
+/// `MapExtendingRecipe.matches` for a crafter's preview: a map the level has, below
+/// scale 4, comes back with `MapPostProcessing.SCALE`; one without saved data makes nothing.
+#[test]
+#[ignore = "daily"]
+fn a_crafters_result_extends_a_map_the_level_has() {
+    with_menu(Kind::CrafterBlock, |env, menu| {
+        let maps = TestMaps(Cell::new(0));
+        let env = Env {
+            maps: Some(&maps),
+            ..*env
+        };
+        for (id, known) in [(0, true), (9, false)] {
+            let mut map = stack("filled_map", 1).unwrap();
+            map.data_mut().map_id = Some(id);
+            for slot in 0..9 {
+                menu.set_slot(&env, slot, stack("paper", 1));
+            }
+            menu.set_slot(&env, 4, Some(map.clone()));
+            map.data_mut().map_post_processing = Some(1);
+            assert_eq!(menu.slot(45), known.then_some(&map), "map {id}");
+        }
+    });
+}
+
 /// Landing prediction must find the transferred map, even though ResultSlot
 /// processes a second copy, and leave both IDs available for the real click.
 #[test]

@@ -1,0 +1,3 @@
+# The crafter's result slot (`CrafterMenu`, slot 45), made from prepared vanilla recipes.
+horizon-client game::machines::crafter::tests::the_preview_extends_a_map_up_to_scale_four lib daily resources
+horizon-client-lib menu::tests::crafting_take_tests::a_crafters_result_extends_a_map_the_level_has lib daily resources
