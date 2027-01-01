@@ -4,7 +4,7 @@
 use super::*;
 
 /// `ArmorSlot.mayPlace`: the stack's own `equippable` slot is the slot's.
-fn armor_slot_accepts(
+pub(super) fn armor_slot_accepts(
     items: &horizon_client::items::Items,
     stack: &ItemStack,
     slot: usize,

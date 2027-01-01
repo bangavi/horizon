@@ -2,7 +2,7 @@
 //! results and from what the client answers to a click (`remote_block_reacts`, `remote_mob_takes`),
 //! and its rows, drawn around whatever the HUD drew this frame. An inventory's rows (`resolve_menu`)
 //! are drawn the same way, from its bottom corners.
-use super::super::{Game, Screen};
+use super::super::{Game, Screen, menu_clicks::armor_slot_accepts};
 use horizon_client::actions::Action;
 use horizon_client::{
     first_person::Hand,
@@ -717,13 +717,11 @@ impl Game<'_> {
         if self.refuses(slot, carried) {
             return false;
         }
-        let info = self.items().get(&carried.item);
         if (560..564).contains(&slot) {
-            const ARMOR: [&str; 4] = ["head", "chest", "legs", "feet"];
-            return info.is_some_and(|i| i.equip_slot.as_deref() == Some(ARMOR[slot - 560]));
+            return armor_slot_accepts(self.items(), carried, slot);
         }
         // A full stack of the same thing has no room, and a click does nothing.
-        let max = info.map_or(64, |i| i.max_stack);
+        let max = carried.max_stack_size(self.items());
         !there.is_some_and(|s| s.same_item_same_components(carried) && s.count >= max)
     }
 
@@ -756,6 +754,28 @@ mod target_tests {
                     takes: None
                 }
             ));
+        });
+    }
+
+    /// `ArmorSlot.mayPlace` and `Slot.getMaxStackSize` read the carried stack: a helmet worn on the
+    /// chest fits that slot only, and a stack that holds 2 has no room for more.
+    #[test]
+    #[ignore = "daily"]
+    fn a_carried_stacks_own_components_decide_where_it_goes() {
+        use horizon_core::nbt::Tag;
+        with_client_game(|game| {
+            let mut helmet = ItemStack::new("minecraft:iron_helmet", 1);
+            let chest = Tag::compound([("slot", Tag::String("chest".into()))]);
+            (helmet.data_mut()).set_other("minecraft:equippable", Some(chest));
+            game.carried = Some(helmet);
+            assert!(!game.pad_guide_slot_accepts(560, None));
+            assert!(game.pad_guide_slot_accepts(561, None));
+            let mut stone = ItemStack::new("minecraft:stone", 2);
+            (stone.data_mut()).set_other("minecraft:max_stack_size", Some(Tag::Int(2)));
+            game.carried = Some(stone.clone());
+            assert!(!game.pad_guide_slot_accepts(3, Some(&stone)));
+            stone.count = 1;
+            assert!(game.pad_guide_slot_accepts(3, Some(&stone)));
         });
     }
 
