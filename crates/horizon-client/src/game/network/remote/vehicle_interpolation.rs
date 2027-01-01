@@ -18,7 +18,7 @@ fn point(at: PosRot) -> Vec3 {
 }
 
 /// `PositionMoveRotation.calculateAbsolute` for both the target and the old pose.
-fn absolute(from: PosRot, p: &play::TeleportEntity) -> PosRot {
+pub(super) fn absolute(from: PosRot, p: &play::TeleportEntity) -> PosRot {
     use play::relative::{X, X_ROT, Y, Y_ROT, Z};
     let relative = |flag| p.relatives & flag != 0;
     PosRot {
@@ -56,7 +56,7 @@ impl Remote {
     }
 
     /// `Entity.getClientPositionAndRotation`: use the active handler's target.
-    fn vehicle_heading(&self, id: i32, at: PosRot) -> PosRot {
+    pub(super) fn vehicle_heading(&self, id: i32, at: PosRot) -> PosRot {
         if let Some(h) = self.stepped.get(&id) {
             h.heading(at)
         } else if let Some(l) = self.lerps.get(&id).filter(|l| l.steps > 0) {

@@ -1,5 +1,5 @@
-//! What `ClientPacketListener` and the entities do with a server's packets about living entities:
-//! the death event, synced health and pickups.
+//! What `ClientPacketListener` and the entities do with a server's packets about entities: the
+//! death event, synced health, pickups and teleports.
 use super::super::native_client_session::tests::logged_client;
 use super::super::native_entity_refs::tests::with_client_game;
 use super::*;
@@ -161,5 +161,83 @@ fn a_silent_or_unknown_pickup_makes_no_sound() {
         .unwrap();
         let sounds = game.audio.capture.take().unwrap();
         assert!(sounds.is_empty(), "an entity this client doesn't know");
+    });
+}
+
+/// `ClientPacketListener.setValuesFromPositionPacket` gives a teleported entity the packet's
+/// motion, and counts a relative axis, angle or motion from the entity's own
+/// (`PositionMoveRotation.calculateAbsolute`).
+#[test]
+#[ignore = "daily"]
+fn a_teleport_sets_the_motion_and_adds_relative_angles() {
+    with_client_game(|game| {
+        let _server = logged_client(game);
+        game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 64.0, 0.5)).unwrap());
+        for (id, kind) in [(50, "minecraft:tnt"), (51, "minecraft:zombie")] {
+            let kinds = &game.remote.as_ref().unwrap().builtin;
+            let kind = kinds
+                .get("minecraft:entity_type")
+                .unwrap()
+                .id(kind)
+                .unwrap();
+            game.handle_packet(C::AddEntity(play::AddEntity {
+                id,
+                uuid: id as u128,
+                kind,
+                position: [3.0, 80.0, 3.0],
+                velocity: [0.25, -0.5, 0.0],
+                pitch: 0,
+                yaw: 0,
+                head_yaw: 0,
+                data: 0,
+            }))
+            .unwrap();
+        }
+        // An absolute `/tp` stops what falls.
+        game.handle_packet(C::TeleportEntity(play::TeleportEntity {
+            id: 50,
+            position: [5.0, 90.0, 5.0],
+            delta: [0.0; 3],
+            yaw: 0.0,
+            pitch: 0.0,
+            relatives: 0,
+            on_ground: false,
+        }))
+        .unwrap();
+        let tnt = game.tnts.iter().find(|t| t.id == 50).unwrap();
+        assert_eq!(tnt.position, Vec3::new(5.0, 90.0, 5.0));
+        assert_eq!(tnt.velocity, Vec3::ZERO);
+
+        use play::relative as rel;
+        let turn = |game: &mut Game<'_>| {
+            game.handle_packet(C::TeleportEntity(play::TeleportEntity {
+                id: 51,
+                position: [1.0, 0.0, 0.0],
+                delta: [0.5, 0.125, 0.0],
+                yaw: 30.0,
+                pitch: 10.0,
+                relatives: rel::X | rel::Y | rel::Z | rel::Y_ROT | rel::X_ROT | rel::DELTA_X,
+                on_ground: false,
+            }))
+            .unwrap();
+        };
+        turn(game);
+        turn(game);
+        let mob = game.mobs.iter().find(|m| m.id == 51).unwrap();
+        assert_eq!(mob.velocity, Vec3::new(1.25, 0.125, 0.0));
+        let at = PosRot {
+            position: mob.position.components(),
+            yaw: mob.yaw,
+            pitch: mob.head_pitch,
+        };
+        let heading = game.remote.as_ref().unwrap().vehicle_heading(51, at);
+        assert_eq!(
+            heading,
+            PosRot {
+                position: [5.0, 80.0, 3.0],
+                yaw: 60.0,
+                pitch: 20.0,
+            }
+        );
     });
 }

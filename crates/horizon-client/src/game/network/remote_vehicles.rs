@@ -436,7 +436,7 @@ impl Game<'_> {
     /// Whether `id` names a live entity in the current client level that can
     /// participate in a `SetPassengers` packet (the local player or a tracked/resident
     /// entity, never a dragon part).
-    fn client_packet_entity_exists(&self, id: i32) -> bool {
+    pub(super) fn client_packet_entity_exists(&self, id: i32) -> bool {
         let Some(remote) = self.remote.as_ref() else {
             return false;
         };

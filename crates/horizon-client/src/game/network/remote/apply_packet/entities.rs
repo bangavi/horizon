@@ -224,31 +224,48 @@ impl Game<'_> {
     }
 
     pub(super) fn apply_teleport_entity_packet(&mut self, p: &play::TeleportEntity) {
-        let base = self
-            .remote
-            .as_ref()
-            .and_then(|r| r.entities.get(&p.id))
-            .map_or([0.0; 3], |t| t.position);
-        let rel = |bit: i32, i: usize| {
-            if p.relatives & bit != 0 {
-                base[i] + p.position[i]
-            } else {
-                p.position[i]
+        use crate::game::entity::{Entity as _, with_entity};
+        if !self.client_packet_entity_exists(p.id) {
+            return;
+        }
+        // PositionMoveRotation.of: where the entity is heading and its own motion.
+        let ([yaw, pitch], velocity) = self.native_walk_entity(p.id as u32).map_or(
+            ([0.0; 2], Vec3::ZERO),
+            |handle| with_entity!(self, handle, e => (e.rotation(), e.velocity())),
+        );
+        let Some(from) = self.remote.as_ref().map(|r| {
+            let position = r.entities.get(&p.id).map_or([0.0; 3], |t| t.position);
+            let at = PosRot {
+                position,
+                yaw,
+                pitch,
+            };
+            PosRot {
+                position,
+                ..r.vehicle_heading(p.id, at)
             }
+        }) else {
+            return;
         };
-        let position = [
-            rel(play::relative::X, 0),
-            rel(play::relative::Y, 1),
-            rel(play::relative::Z, 2),
-        ];
-        // setValuesFromPositionPacket: interpolated, unless too far.
+        let to = vehicle_interpolation::absolute(from, p);
+        let motion = horizon_client::player_sync::relative_velocity(
+            velocity,
+            (from.yaw, from.pitch),
+            (to.yaw, to.pitch),
+            p.relatives,
+            p.delta,
+        );
+        // setValuesFromPositionPacket: interpolated, unless too far, and the
+        // packet's motion either way (a teleported item, TNT or projectile
+        // moves itself here until the server's next packet).
         self.move_entity(
             p.id,
-            Some(Path::Linear(position)),
-            Some((p.yaw, p.pitch)),
+            Some(Path::Linear(to.position)),
+            Some((to.yaw, to.pitch)),
             p.on_ground,
             MovePacket::Teleport,
         );
+        self.remote_motion(p.id, motion.components());
         self.entity_section_moved_id(p.id as u32);
     }
 
