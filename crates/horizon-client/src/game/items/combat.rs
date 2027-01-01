@@ -1691,7 +1691,7 @@ impl Game<'_> {
         let landed = match target {
             Who::Player => {
                 self.combat.post_attack = true;
-                self.hurt_player_from(amount, Some(from), "minecraft:mob_attack", Some(mob), false)
+                self.hurt_player_from(amount, Some(from), "minecraft:sting", Some(mob), false)
             }
             Who::Mob(id) => self.mob_attacks_mob(id, amount, source),
         };

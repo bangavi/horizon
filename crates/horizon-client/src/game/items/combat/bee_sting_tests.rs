@@ -144,3 +144,28 @@ fn a_landed_sting_sets_the_stinger_and_poisons_on_normal_and_hard() {
         );
     }
 }
+
+/// `Bee.doHurtTarget` hurts with `damageSources().sting(this)`: a player it
+/// kills "was stung to death by" it, not slain.
+#[test]
+#[ignore = "daily"]
+fn a_sting_hurts_a_player_as_a_sting() {
+    let mut resources = None;
+    let mut game = crate::game::game_tests::tests::server_game(&mut resources);
+    game.build_registries();
+    game.world.health_rules.difficulty = Difficulty::Normal;
+    game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 64.0, 0.5)).unwrap());
+    let bee = spawn(&mut game, 45, "minecraft:bee", Vec3::new(1.5, 64.0, 0.5));
+    sting(&mut game, bee, Who::Player);
+    let player = game.player.as_mut().unwrap();
+    assert!(player.health.health() < 20.0, "the sting must land");
+    let events = std::mem::take(&mut player.events);
+    game.record_combat(&events);
+    let text = game.combat_death_message_for(Text::literal("Victim"));
+    assert_eq!(
+        text.translation_key(),
+        Some("death.attack.sting"),
+        "{}",
+        text.plain()
+    );
+}
