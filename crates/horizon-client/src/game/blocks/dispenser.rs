@@ -863,8 +863,7 @@ impl Game<'_> {
             return false;
         };
         // Equippable.equipSound defaults to the generic armour sound.
-        let sound = (self.items().get(&stack.item))
-            .and_then(|info| info.equip_sound.clone())
+        let sound = horizon_client::item_sync::equip_sound(stack, self.items())
             .or_else(|| Some("minecraft:item.armor.equip_generic".into()));
         let front = offset(pos, facing);
         let one = ItemStack {

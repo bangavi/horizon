@@ -1284,6 +1284,39 @@ fn a_dispensed_equip_sound_plays_on_the_wearers_source() {
     });
 }
 
+/// `LivingEntity.onEquipItem` plays the `equip_sound` of the stack's own `equippable`, on a mob
+/// and on an armour stand: one that names none has `SoundEvents.ARMOR_EQUIP_GENERIC`.
+#[test]
+#[ignore = "daily"]
+fn a_dispensed_pieces_own_equip_sound_plays() {
+    super::super::native_entity_refs::tests::with_game(|game| {
+        game.options.dedicated = Some(Vec::new());
+        let text = |text: &str| Tag::String(text.into());
+        let stand = || ("allowed_entities", text("minecraft:armor_stand"));
+        let gold = || ("equip_sound", text("minecraft:item.armor.equip_gold"));
+        for (row, (own, expected)) in [
+            (vec![gold()], "item.armor.equip_gold"),
+            (vec![], "item.armor.equip_generic"),
+            (vec![stand(), gold()], "item.armor.equip_gold"),
+            (vec![stand()], "item.armor.equip_generic"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut fields = vec![("slot", text("head"))];
+            fields.extend(own);
+            game.audio.capture = Some(Vec::new());
+            assert!(dress(game, row as u32, helmet_with(Some(fields))).0);
+            let played = game.audio.capture.take().unwrap();
+            let played: Vec<_> = (played.iter())
+                .map(|s| s.event.trim_start_matches("minecraft:"))
+                .filter(|event| event.contains("equip"))
+                .collect();
+            assert_eq!(played, [expected], "{row}");
+        }
+    });
+}
+
 /// #28183: `PlaceBoatDispenseBehavior` and `AbstractMinecart.createMinecart` make the type
 /// the item's entity data names. With no type, or one that is no vehicle of theirs, the
 /// next behaviour of the list drops the item.
