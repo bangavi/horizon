@@ -194,8 +194,8 @@ pub(super) fn worn_equipment_layers<'a>(
         )
     });
     let armor = ARMOR.map(|slot| {
-        // The effective stack: spawned equipment (`equip_stack`) keeps the
-        // plain item here, its trim and enchantments only in the gear store.
+        // The effective stack: an item enchanted as its mob spawned is plain
+        // here, its enchantments only in the gear store.
         let stack = horizon_client::mobs::finalize::item_stack(m, slot)?;
         let index = ARMOR.iter().position(|&s| s == slot)?;
         let stack = horizon_client::mobs::render::drawn_armor(index, &stack).into_owned();

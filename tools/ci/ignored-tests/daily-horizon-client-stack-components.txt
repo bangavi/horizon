@@ -1,0 +1,1 @@
+horizon-client game::mob_gear::spawner_equipment_tests::a_spawners_equipment_keeps_the_whole_rolled_stacks lib daily resources

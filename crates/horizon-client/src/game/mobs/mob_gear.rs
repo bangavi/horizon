@@ -6,6 +6,9 @@ use super::Game;
 #[cfg(test)]
 #[path = "tests/drowned_spawn_tests.rs"]
 mod drowned_spawn_tests;
+#[cfg(test)]
+#[path = "tests/spawner_equipment_tests.rs"]
+mod spawner_equipment_tests;
 use horizon_client::{
     mobs::{
         Species,
@@ -22,8 +25,8 @@ use {horizon_core::nbt::Tag, horizon_world::loot::EntityLootParams};
 /// The mobs that call `populateDefaultEquipmentEnchantments` when they spawn.
 impl Game<'_> {
     /// `Mob.equip(EquipmentTable)` for a spawner's `equipment`: the loot table
-    /// (the mob as `this`, its random sequence) is rolled and each stack goes
-    /// in the slot `EquipmentUser.resolveSlot` picks, with the table's drop
+    /// (the mob as `this`, its random sequence) is rolled and each whole stack
+    /// goes in the slot `EquipmentUser.resolveSlot` picks, with the table's drop
     /// chance for that slot.
     pub(super) fn equip_from_table(&mut self, id: u32, table: &Tag) {
         let Some((name, chances)) = equipment_table(table) else {
@@ -38,8 +41,9 @@ impl Game<'_> {
         if !loot.has_table(&name) {
             return;
         }
+        let origin = Some([m.position.x, m.position.y, m.position.z]);
         let params = EntityLootParams {
-            origin: Some([m.position.x, m.position.y, m.position.z]),
+            origin,
             this: self.mob_loot_entity(m),
             ..EntityLootParams::default()
         };
@@ -55,15 +59,16 @@ impl Game<'_> {
             }
         });
         let mut inserted: Vec<usize> = Vec::new();
-        for stack in stacks.iter().filter(|s| !s.is_empty()) {
-            // `resolveSlot`: an `equippable` item goes in its own slot, any
+        let mut stacks: Vec<_> = stacks
+            .iter()
+            .filter(|s| !s.is_empty())
+            .map(horizon_client::structure_blocks::loot_item_with_components)
+            .collect();
+        self.search_drop_maps(&mut stacks, origin, false);
+        for stack in stacks {
+            // `resolveSlot`: a stack with `equippable` goes in its slot, any
             // other in the main hand, each slot once.
-            let slot = match self
-                .res
-                .items()
-                .get(&stack.item)
-                .and_then(|i| i.equip_slot.as_deref())
-            {
+            let slot = match horizon_client::item_sync::equippable_slot(&stack, self.res.items()) {
                 Some(name) => SLOTS.iter().position(|s| *s == name),
                 None => Some(0),
             };

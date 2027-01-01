@@ -58,9 +58,9 @@ pub fn item_stack(m: &Mob, slot: usize) -> Option<crate::items::ItemStack> {
 }
 /// The worn stacks `collectEquipmentChanges` compares, when the gear store
 /// adds to them: a hand or armour slot whose enchantments or trim live only
-/// there (a loot table's `equip_stack` keeps a plain item in `equipment`)
-/// reads as [`item_stack`] gives it. None when no slot needs it: `equipment`
-/// is what the mob wears.
+/// there (`Mob.enchantSpawnedEquipment` on a plain item) reads as
+/// [`item_stack`] gives it. None when no slot needs it: `equipment` is what
+/// the mob wears.
 pub fn worn_equipment(m: &Mob) -> Option<horizon_items::equipment::Equipment> {
     let g = gear::gear(m)?;
     let overlaid =
@@ -136,33 +136,30 @@ pub fn slot_enchantments(m: &Mob, slot: usize) -> gear::Levels {
 pub fn set_slot_enchantments(m: &mut Mob, slot: usize, levels: gear::Levels) {
     gear::set(m, gear_slot(slot), levels);
 }
-/// `EquipmentUser.equip` for one rolled stack: `setItemSlot` puts the item in
-/// `slot` with its own enchantments and trim (set_components), then the
-/// slot's drop chance is stored when the table names one.
+/// `EquipmentUser.equip` for one rolled stack: `EquipmentSlot.limit` keeps one
+/// of it outside the hands, `setItemSlot` puts the whole stack in `slot`, then
+/// the slot's drop chance is stored when the table names one. Otherwise the
+/// slot keeps the chance it had: only a player's or a dispenser's equipping
+/// guarantees the drop.
 pub fn equip_stack(
     m: &mut Mob,
     slot: usize,
-    stack: &horizon_world::loot::LootStack,
+    mut stack: crate::items::ItemStack,
     drop_chance: Option<f32>,
 ) {
-    set_item(m, slot, &stack.item);
-    if slot <= HEAD {
-        let levels = stack
-            .enchantments
-            .iter()
-            .map(|(id, level)| (Arc::from(id.as_str()), (*level).max(0) as u32))
-            .collect();
-        gear::set(m, gear_slot(slot), levels);
-        let trim = stack
-            .components
-            .iter()
-            .rev()
-            .find(|(id, _)| id == "minecraft:trim")
-            .and_then(|(_, v)| v.as_ref().and_then(crate::item_data::trim::from_nbt));
-        gear::set_trim(m, gear_slot(slot), trim);
+    use super::super::drops;
+    let name = SLOT_NAMES[slot];
+    let kept = if m.extra.drop_chances.is_some() || m.extra.slot_stack(slot).is_some() {
+        drops::drop_chance(m, name)
+    } else {
+        drops::DEFAULT_DROP_CHANCE
+    };
+    if slot >= FEET {
+        stack.count = stack.count.min(1);
     }
-    if let Some(chance) = drop_chance {
-        set_drop_chance(m, slot, chance);
+    m.set_equipment_stack(slot, Some(stack));
+    if drop_chance.is_some() || drops::drop_chance(m, name) != kept {
+        set_drop_chance(m, slot, drop_chance.unwrap_or(kept));
     }
 }
 /// `Mob.setDropChance`. The first chance a mob stores keeps what `drops::drop_chance` answered

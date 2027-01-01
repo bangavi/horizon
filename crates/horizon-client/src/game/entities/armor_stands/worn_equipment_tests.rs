@@ -229,9 +229,8 @@ fn a_mobs_trimmed_armour_draws_the_trim_over_it_except_on_a_baby() {
         ]
     );
 }
-/// Spawned equipment (`equip_stack`, as in the trial-chamber equipment
-/// table) keeps the plain item on the mob, its trim and enchantments only
-/// in the gear store: the trim still draws over the armour.
+/// A plain item on the mob with its trim only in the gear store: the trim
+/// still draws over the armour.
 #[test]
 fn a_spawned_mobs_store_only_trim_still_draws() {
     let assets = assets();
