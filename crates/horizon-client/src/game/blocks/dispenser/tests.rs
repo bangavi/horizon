@@ -1345,6 +1345,32 @@ fn a_dispensed_pieces_own_equip_sound_plays() {
     });
 }
 
+/// `DispenserBlockEntity.insertItem` fills a cell up to the remainder's own `max_stack_size`.
+#[test]
+#[ignore = "daily"]
+fn a_remainder_stacks_to_its_own_size_in_the_dispenser() {
+    super::super::native_entity_refs::tests::with_game(|game| {
+        use horizon_client::containers::BlockEntity;
+        let pos = (5, 64, 5);
+        let mut bottles = ItemStack::new("minecraft:glass_bottle", 1);
+        (bottles.data_mut()).set_other("minecraft:max_stack_size", Some(Tag::Int(2)));
+        let mut cells = vec![None; 9];
+        cells[0] = Some(ItemStack {
+            count: 2,
+            ..bottles.clone()
+        });
+        (game.world.block_entities).insert(pos, BlockEntity::Chest(cells));
+        let used = ItemStack::new("minecraft:potion", 2);
+        let left = game.consume_with_remainder(pos, Direction::East, used, bottles);
+        assert_eq!(left.map(|s| s.count), Some(1));
+        let Some(BlockEntity::Chest(cells)) = game.world.block_entities.get(&pos) else {
+            panic!("the dispenser is gone");
+        };
+        let counts: Vec<_> = (cells.iter().flatten()).map(|s| s.count).collect();
+        assert_eq!(counts, [2, 1]);
+    });
+}
+
 /// #28183: `PlaceBoatDispenseBehavior` and `AbstractMinecart.createMinecart` make the type
 /// the item's entity data names. With no type, or one that is no vehicle of theirs, the
 /// next behaviour of the list drops the item.

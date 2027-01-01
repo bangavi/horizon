@@ -1,4 +1,5 @@
 horizon-client game::creatures::armor_destroy_tests::body_armor_wears_by_the_stacks_own_components lib daily resources
 horizon-client game::dispenser::tests::a_dispensed_pieces_own_equip_sound_plays lib daily resources
+horizon-client game::dispenser::tests::a_remainder_stacks_to_its_own_size_in_the_dispenser lib daily resources
 horizon-client game::mob_gear::spawner_equipment_tests::a_spawners_equipment_keeps_the_whole_rolled_stacks lib daily resources
 horizon-client game::nautili::nautili_tests::a_pet_heals_by_the_fed_stacks_own_food lib daily resources
