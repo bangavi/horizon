@@ -372,6 +372,62 @@ fn data_slots_sent(rx: &std::sync::mpsc::Receiver<crate::lan::Out>) -> Vec<(i32,
         .collect()
 }
 
+/// `AbstractContainerMenu.broadcastChanges` on a `CrafterMenu`: the result slot (45) goes
+/// out after the 45 before it, once per change, each packet with the next state id.
+#[test]
+fn a_crafters_result_is_its_forty_sixth_slot() {
+    use crate::{containers::BlockEntity, lan::menu::ModCraft};
+    let mut sync = SyncData::empty();
+    sync.builtin.registries.insert(
+        "minecraft:menu".to_string(),
+        horizon_protocol::registry::Ids::from_names(vec!["minecraft:crafter_3x3".to_string()]),
+    );
+    let (mut hub, rx) = hub_with_sync(sync);
+    let pos = (0, 64, 0);
+    let mut world = World::new(horizon_world::registry::BlockStateId(0), 0);
+    world
+        .block_entities
+        .insert(pos, BlockEntity::Crafter(Default::default()));
+    let making = |item: &str| ModCraft {
+        result: Some(ItemStack::new(item, 1)),
+        ..ModCraft::default()
+    };
+    hub.open_crafter(
+        1,
+        horizon_core::nbt::Tag::String("test".into()),
+        pos,
+        vec![None; 9],
+        None,
+        making("minecraft:stone"),
+    );
+    let contents: Vec<_> = packets_sent(&rx)
+        .into_iter()
+        .filter_map(|packet| match packet {
+            C::ContainerSetContent(p) => Some(p),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(contents.len(), 1);
+    assert_eq!(contents[0].items.len(), 46);
+    assert!(contents[0].items[..45].iter().all(Option::is_none));
+    assert!(contents[0].items[45].is_some());
+    hub.sync_containers(&world);
+    assert!(slots_sent(&rx).is_empty(), "nothing changed");
+
+    hub.guests.update(0, |g| {
+        g.inventory[8] = Some(ItemStack::new("minecraft:dirt", 1));
+        g.menu.as_mut().unwrap().craft = Some(making("minecraft:dirt"));
+    });
+    for expected in [vec![(44, 1), (45, 2)], vec![]] {
+        hub.sync_containers(&world);
+        let slots: Vec<_> = slots_sent(&rx)
+            .iter()
+            .map(|p| (p.slot, p.state - contents[0].state))
+            .collect();
+        assert_eq!(slots, expected);
+    }
+}
+
 /// A menu kind that collides with a mod menu type's id is the caller's to
 /// settle, not the hub's: opened with `mod_type: None` it stays a stock menu
 /// (no mod type, no `stillValid` ask, no mod data slots), and opened with

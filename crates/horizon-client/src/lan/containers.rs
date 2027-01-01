@@ -641,6 +641,47 @@ impl Hub {
         items: Vec<Option<ItemStack>>,
         extra: Option<Vec<u8>>,
     ) -> Option<i32> {
+        self.open_menu_showing(
+            conn, menu_kind, mod_type, title, pos, slots, items, extra, None,
+        )
+    }
+
+    /// [`Hub::open_container`] for the crafter at `pos`: the first content the client is
+    /// sent already has the result (`CrafterMenu`'s constructor makes it).
+    pub fn open_crafter(
+        &mut self,
+        conn: u32,
+        title: Tag,
+        pos: (i32, i32, i32),
+        items: Vec<Option<ItemStack>>,
+        extra: Option<Vec<u8>>,
+        craft: super::menu::ModCraft,
+    ) -> Option<i32> {
+        self.open_menu_showing(
+            conn,
+            super::menu::CRAFTER_MENU,
+            None,
+            title,
+            Some(pos),
+            Slots::Block(pos),
+            items,
+            extra,
+            Some(craft),
+        )
+    }
+
+    fn open_menu_showing(
+        &mut self,
+        conn: u32,
+        menu_kind: &str,
+        mod_type: Option<&'static crate::containers::ModMenuType>,
+        title: Tag,
+        pos: Option<(i32, i32, i32)>,
+        slots: Slots,
+        items: Vec<Option<ItemStack>>,
+        extra: Option<Vec<u8>>,
+        craft: Option<super::menu::ModCraft>,
+    ) -> Option<i32> {
         let kind = self
             .sync
             .builtin
@@ -693,7 +734,7 @@ impl Hub {
                 sent_data: Vec::new(),
                 hidden: Vec::new(),
                 mod_type,
-                craft: None,
+                craft,
                 links: Vec::new(),
                 asks_still_valid: super::menu::asks_still_valid(mod_type, menu_kind),
                 block_entity_generation: None,
@@ -901,6 +942,9 @@ impl Hub {
             }
             items.push(self.guests[i].offhand.clone());
         }
+        if let Some(menu) = self.guests[i].menu.as_ref().filter(|m| m.is_crafter()) {
+            items.push(menu.preview().cloned());
+        }
         let net: Vec<_> = items
             .iter()
             .enumerate()
@@ -1046,6 +1090,7 @@ impl Hub {
     fn view_slot_ref<'a>(&'a self, i: usize, world: &'a World, slot: usize) -> SlotRef<'a> {
         let g = &self.guests[i];
         match &g.menu {
+            Some(m) if m.preview_slot() == Some(slot) => SlotRef::Borrowed(m.preview()),
             Some(m) if slot < m.size => m.slots.get_ref(world, g, slot),
             Some(m) if slot < m.size + 36 => SlotRef::Borrowed(
                 g.inventory
@@ -1503,16 +1548,24 @@ impl Hub {
         let claimed: HashMap<usize, &Option<Hashed>> =
             p.changed.iter().map(|(s, h)| (*s as usize, h)).collect();
         let total = if in_menu {
-            self.guests[i].menu.as_ref().map_or(0, Menu::slot_count)
+            self.guests[i].menu.as_ref().map_or(0, Menu::synced_slots)
         } else {
             46
         };
+        // A crafter's result is no click's doing: `broadcastChanges` compares it with the
+        // one last sent, after the grid it follows.
+        let menu = self.guests[i].menu.as_ref().filter(|_| in_menu);
+        let preview = menu.and_then(|m| {
+            let at = m.preview_slot()?;
+            Some((at, m.sent.get(at).cloned()))
+        });
         let mut resend: Vec<usize> = Vec::new();
         for slot in 0..total {
             let mine = self.view_slot(i, world, slot);
-            let agreed = match claimed.get(&slot) {
-                Some(c) => self.claim_matches(c, &mine),
-                None => !changed.contains(&slot),
+            let agreed = match (claimed.get(&slot), &preview) {
+                (Some(c), _) => self.claim_matches(c, &mine),
+                (None, Some((at, sent))) if *at == slot => sent.as_ref() == Some(&mine),
+                (None, _) => !changed.contains(&slot),
             };
             if !agreed {
                 resend.push(slot);
@@ -1711,7 +1764,7 @@ impl Hub {
             else {
                 continue;
             };
-            let (total, window, slots) = (menu.slot_count(), menu.window, menu.slots);
+            let (total, window, slots) = (menu.synced_slots(), menu.window, menu.slots);
             if !slots.valid(world) {
                 self.close_container_at(i);
                 continue;

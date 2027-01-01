@@ -406,11 +406,17 @@ impl Game<'_> {
             _ => None,
         };
         let stale = self.world.block_entities.generation(&pos) != generation;
+        let craft = match self.world.block_entities.get(&pos) {
+            Some(BlockEntity::Crafter(_)) if !stale => Some(self.crafter_craft(pos, &items)),
+            _ => None,
+        };
         let opened = !stale
             && self
-                .open_with_own_items(conn, |host| {
-                    host.hub
-                        .open_container(conn, menu, mod_type, title, pos, slots, items, extra)
+                .open_with_own_items(conn, |host| match craft {
+                    Some(craft) => host.hub.open_crafter(conn, title, pos, items, extra, craft),
+                    None => host
+                        .hub
+                        .open_container(conn, menu, mod_type, title, pos, slots, items, extra),
                 })
                 .is_some();
         let Some(host) = self.lan.as_mut() else {

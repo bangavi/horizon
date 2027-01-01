@@ -765,6 +765,7 @@ impl Game<'_> {
         {
             changed.push(slot);
         }
+        self.lan_crafter_result(gi);
         let mod_result_takes = menu.take_mod_result_notices();
         if let Some(host) = self.lan.as_mut() {
             *host.menus.entry(conn).or_default().crafting.machine = Some((p.container, menu));
@@ -1795,6 +1796,58 @@ impl Game<'_> {
         }
     }
 
+    /// What the crafter at `pos` shows for `grid` (`CrafterMenu.refreshRecipeResult`).
+    pub(super) fn crafter_craft(
+        &self,
+        pos: (i32, i32, i32),
+        grid: &[Option<ItemStack>],
+    ) -> ModCraft {
+        ModCraft {
+            grid: grid.to_vec(),
+            result: self.crafter_result_of(pos, grid),
+            ..ModCraft::default()
+        }
+    }
+
+    /// `CrafterMenu.slotChanged` of guest `gi`'s open crafter: its result follows the block
+    /// entity's grid, made again only when that changed.
+    fn lan_crafter_result(&mut self, gi: usize) {
+        let Some(host) = self.lan.as_ref() else {
+            return;
+        };
+        let Some(menu) = host.hub.guests[gi].menu.as_ref().filter(|m| m.is_crafter()) else {
+            return;
+        };
+        let Slots::Block(pos) = menu.slots else {
+            return;
+        };
+        let Some(BlockEntity::Crafter(c)) = self.world.block_entities.get(&pos) else {
+            return;
+        };
+        if (menu.craft.as_ref()).is_some_and(|craft| craft.grid[..] == c.items[..]) {
+            return;
+        }
+        let craft = self.crafter_craft(pos, &c.items);
+        if let Some(host) = self.lan.as_mut() {
+            host.hub.guests.update(gi, |g| {
+                if let Some(m) = g.menu.as_mut() {
+                    m.craft = Some(craft);
+                }
+            });
+        }
+    }
+
+    /// The results of the crafters open in this level, just before the hub sends the tick's
+    /// slot changes: a grid and its result go out in one `broadcastChanges`.
+    pub(super) fn lan_crafter_results(&mut self) {
+        let count = self.lan.as_ref().map_or(0, |host| host.hub.guests.len());
+        for gi in 0..count {
+            if (self.lan.as_ref()).is_some_and(|host| host.hub.here(&host.hub.guests[gi])) {
+                self.lan_crafter_result(gi);
+            }
+        }
+    }
+
     /// `ServerPlayer.tick`'s `stillValid`: a guest's crafting table closes
     /// once it is gone or out of reach, giving its grid back.
     pub(super) fn lan_tables_tick(&mut self) {
@@ -2629,6 +2682,10 @@ mod stonecutter_stat_tests;
 #[cfg(test)]
 #[path = "lan_crafting/lan_crafting_teach_tests.rs"]
 mod lan_crafting_teach_tests;
+
+#[cfg(test)]
+#[path = "lan_crafting/crafter_result_tests.rs"]
+mod crafter_result_tests;
 
 #[cfg(test)]
 #[path = "lan_crafting/recipe_hint_tests.rs"]

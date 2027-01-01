@@ -87,6 +87,7 @@ pub struct Menu {
     pub mod_type: Option<&'static crate::containers::ModMenuType>,
     /// A mod menu type's crafting result as the guest is shown it: the block
     /// entity holds the grid, never what it crafts. None until the game made it.
+    /// Also a crafter's (`CrafterMenu.resultContainer`).
     pub craft: Option<ModCraft>,
     /// A mod menu type's linked slots (`links`): the containers a native mod
     /// links them to (`native_menu_links`), in order, asked again each tick.
@@ -97,8 +98,11 @@ pub struct Menu {
     pub block_entity_generation: Option<u64>,
 }
 
-/// What a mod menu type's crafting grid makes (`ResultContainer`), and the
-/// grid it was made from, so the game makes it again only when the grid
+/// `MenuType.CRAFTER_3x3`.
+pub const CRAFTER_MENU: &str = "minecraft:crafter_3x3";
+
+/// What a mod menu type's crafting grid, or a crafter's, makes (`ResultContainer`),
+/// and the grid it was made from, so the game makes it again only when the grid
 /// changed. `recipe` is that result's `recipeUsed`: a rebuilt menu over the
 /// unchanged grid recomputes with no hint, so it is restored with the result
 /// it shows (a recipe-book placement's, where another recipe matches too).
@@ -160,6 +164,29 @@ impl Menu {
     /// any appended equipment slots.
     pub fn slot_count(&self) -> usize {
         self.size + 36 + if self.has_equipment() { 5 } else { 0 }
+    }
+
+    /// `CrafterMenu` over a block entity, whose `addSlots` adds a
+    /// `NonInteractiveResultSlot` after the inventory: shown, never clicked.
+    pub fn is_crafter(&self) -> bool {
+        self.mod_type.is_none()
+            && matches!(self.slots, Slots::Block(_))
+            && &*self.registry_id == CRAFTER_MENU
+    }
+
+    /// The crafter's result slot on the wire: 45, after its 9 and the player's 36.
+    pub fn preview_slot(&self) -> Option<usize> {
+        self.is_crafter().then_some(self.size + 36)
+    }
+
+    /// What the crafter's result slot shows.
+    pub fn preview(&self) -> Option<&ItemStack> {
+        self.craft.as_ref()?.result.as_ref()
+    }
+
+    /// The slots the client is told of: `slot_count`, and a crafter's result.
+    pub fn synced_slots(&self) -> usize {
+        self.slot_count() + usize::from(self.is_crafter())
     }
 
     /// A mod menu type's linked slots and the containers behind them.

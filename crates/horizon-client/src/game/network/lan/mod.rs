@@ -1382,6 +1382,7 @@ impl Game<'_> {
             let mut mod_roots = std::mem::take(&mut host.hub.solids.mod_roots);
             self.guest_entity_collisions(&mut colliders, &mut collider_ids, &mut mod_roots);
             let spawn = self.world_spawn_position();
+            self.lan_crafter_results();
             // Pull shared cross-region hides before `tick_level`'s `sync_tab_lists`, so local
             // viewers' `sees_hidden` sets are refreshed before player-list packets go out.
             self.sync_shared_player_visibility();
