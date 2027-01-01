@@ -180,7 +180,8 @@ impl FurnaceCooking for Furnace {
         if lit || has_fuel && has_ingredient {
             if let Some(ingredient) = self.items[0].clone() {
                 if let Some(recipe) = recipes.cook(context, self.kind.recipe_type(), &ingredient) {
-                    let max = items.get(&recipe.result.item).map_or(64, |i| i.max_stack);
+                    // `canBurn` reads the result's own maximum.
+                    let max = recipe.result.max_stack_size(items);
                     let can_burn = match &self.items[2] {
                         None => true,
                         Some(out) => {
@@ -258,7 +259,7 @@ impl FurnaceCooking for Furnace {
         let Some(result) = result else {
             return false;
         };
-        let max = items.get(&result.item).map_or(64, |i| i.max_stack);
+        let max = result.max_stack_size(items);
         let can_burn = result.count > 0
             && match &self.items[2] {
                 None => !replaced || result.count <= max,
@@ -346,6 +347,11 @@ mod tests {
         fs::write(
             root.join("data/minecraft/recipe/test_ingot.json"),
             br#"{"type":"minecraft:smelting","ingredient":"test:ore","result":{"id":"test:ingot"}}"#,
+        )
+        .unwrap();
+        fs::write(
+            root.join("data/minecraft/recipe/test_small_ingot.json"),
+            br#"{"type":"minecraft:smelting","ingredient":"test:husk","result":{"id":"test:ingot","components":{"minecraft:max_stack_size":16}}}"#,
         )
         .unwrap();
         fs::create_dir_all(root.join("data/minecraft/loot_table")).unwrap();
@@ -560,6 +566,47 @@ mod tests {
                 assert_eq!(f.items[2], before);
                 assert_eq!((f.lit_remaining, f.cooking_timer), (0, 0));
             }
+        }
+    }
+
+    /// `canBurn` stops at the result's own `getMaxStackSize` (16 here, the item's being 64),
+    /// both while it cooks and when it finishes.
+    #[test]
+    fn a_result_stacks_to_its_own_max_stack_size() {
+        let (items, recipes, providers) = data("output-own-maximum");
+        let context = crate::test_resources::server_loop_context();
+        for (count, made) in [(15, true), (16, false)] {
+            let mut output = ItemStack::new("test:ingot", count);
+            output.data_mut().set_other(
+                "minecraft:max_stack_size",
+                Some(horizon_core::nbt::Tag::Int(16)),
+            );
+            let mut result = output.clone();
+            result.count = 1;
+            let mut f = Furnace {
+                kind: FurnaceKind::Furnace,
+                items: [Some(ItemStack::new("test:husk", 3)), None, Some(output)],
+                lit_remaining: 20,
+                lit_total: 20,
+                cooking_timer: 199,
+                cooking_total: 200,
+                speed: 1.0,
+                recipes_used: HashMap::new(),
+            };
+            let mut burnt = f.clone();
+            f.tick(
+                context,
+                &recipes,
+                &items,
+                &providers,
+                &mut Vec::new(),
+                &|_| None,
+            );
+            let after = count + u32::from(made);
+            assert_eq!(f.items[2].as_ref().unwrap().count, after);
+            assert_eq!(f.cooking_timer, 0);
+            assert_eq!(burnt.burn(&items, "r".into(), Some(result), true), made);
+            assert_eq!(burnt.items[2].as_ref().unwrap().count, after);
         }
     }
 
