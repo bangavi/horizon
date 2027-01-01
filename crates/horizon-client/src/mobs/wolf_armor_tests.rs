@@ -103,6 +103,57 @@ fn a_worn_stacks_own_components_decide_its_wear() {
     assert_eq!(hit("minecraft:equippable", unhurt(), absorbed()), Some(10));
 }
 
+/// `ItemStack.hurtAndBreak` asks the piece's `item_damage` enchantments (Unbreaking) what is left
+/// of the wear, and `doHurtEquipment` asks `canBeHurtBy` first, which `Wolf.actuallyHurt` doesn't.
+#[test]
+fn unbreaking_and_damage_resistance_save_the_worn_piece() {
+    use horizon_core::nbt::Tag;
+    let saves_all = serde_json::json!({
+        "slots": ["any"],
+        "effects": {"minecraft:item_damage": [{
+            "effect": {"type": "minecraft:remove_binomial", "chance": 1.0},
+            "requirements": {
+                "type": "minecraft:match_tool",
+                "predicate": {"items": "minecraft:wolf_armor"}
+            }
+        }]}
+    });
+    let mut enchantments = crate::enchant::Enchantments::default()
+        .with_entries([("test:saves_all", &saves_all)])
+        .unwrap()
+        .unwrap();
+    enchantments.damage_tags.insert(
+        "test:spiky".to_owned(),
+        std::iter::once("minecraft:thorns".to_owned()).collect(),
+    );
+    let mut items = Items::empty();
+    items.enchantments = Arc::new(enchantments);
+    let mut test_level = crate::health::TestLevel::new(0);
+    let mut wear = |change: &dyn Fn(&mut ItemStack), source: Damage| {
+        let mut m = wolf();
+        let mut armor = m.extra.body_stack().unwrap().clone();
+        change(&mut armor);
+        m.extra.set_body_stack(Some(armor));
+        assert!(m.damage(&mut test_level.level_with(&items), 24.0, source));
+        m.extra.body_damage()
+    };
+    let absorbed = Damage::of(DamageKind::MobAttack);
+    let enchanted = |stack: &mut ItemStack| {
+        stack.data_mut().enchantments = vec![("test:saves_all".into(), 1)];
+    };
+    assert_eq!(wear(&enchanted, absorbed), 0);
+    assert_eq!(wear(&enchanted, thorns()), 0);
+    let resistant = |types: &'static str| {
+        move |stack: &mut ItemStack| {
+            let types = Tag::compound([("types", Tag::String(types.into()))]);
+            (stack.data_mut()).set_other("minecraft:damage_resistant", Some(types));
+        }
+    };
+    assert_eq!(wear(&resistant("#test:spiky"), thorns()), 0);
+    assert_eq!(wear(&resistant("minecraft:mob_attack"), thorns()), 6);
+    assert_eq!(wear(&resistant("minecraft:mob_attack"), absorbed), 24);
+}
+
 /// The wear a hit owes is on the piece before the next hit reads the slot:
 /// 60 of 64 points and a thorns hit's six break it, so the bigger hit that
 /// follows in the same tick — inside the hurt cooldown, it only adds the

@@ -94,11 +94,16 @@ pub fn item_matches(spec: &str, item: &str, mut in_tag: impl FnMut(&str) -> bool
 
 /// `Repairable.isValidRepairItem`: the effective component's item holder set.
 pub fn repairable(component: &Tag, item: &str, in_tag: impl FnMut(&str) -> bool) -> bool {
-    match component.get("items") {
-        Some(Tag::String(spec)) => item_matches(&spec.to_string_lossy(), item, in_tag),
+    in_holder_set(component.get("items"), item, in_tag)
+}
+
+/// `HolderSet.contains` for a saved set: one id, a `#tag` or a list of ids.
+pub fn in_holder_set(set: Option<&Tag>, id: &str, in_tag: impl FnMut(&str) -> bool) -> bool {
+    match set {
+        Some(Tag::String(spec)) => item_matches(&spec.to_string_lossy(), id, in_tag),
         Some(Tag::List(ids)) => ids
             .iter()
-            .any(|id| matches!(id, Tag::String(id) if same_item_id(&id.to_string_lossy(), item))),
+            .any(|one| matches!(one, Tag::String(one) if same_item_id(&one.to_string_lossy(), id))),
         _ => false,
     }
 }

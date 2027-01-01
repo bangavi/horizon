@@ -323,7 +323,7 @@ impl Mob {
         }
         let mut through = 0.0;
         if absorbed {
-            wolf::hurt_armor(self, dealt);
+            wolf::hurt_armor(self, level, dealt);
         } else {
             through = self.soak_hit(dealt, &source, &container);
             container.record_reduction(Reduction::Absorption, dealt - through);
@@ -357,7 +357,8 @@ impl Mob {
             && self.extra.body_id().is_some()
         {
             if wolf::wears_body(self, absorbed) {
-                wolf::wear_body(self, damage);
+                let damage_type = crate::health::mob_source(&source, level.attack()).damage_type;
+                wolf::wear_body(self, level, damage_type, damage);
             } else if self.species() == Species::Horse
                 || (self.species() == Species::Wolf && !absorbed)
             {

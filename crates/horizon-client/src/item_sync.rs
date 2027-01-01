@@ -575,7 +575,7 @@ pub fn item_equippable(item: &str, items: &crate::items::Items) -> Option<Equipp
 }
 
 /// `Identifier.parse`: an id without a namespace is `minecraft`'s.
-fn namespaced(id: String) -> String {
+pub(crate) fn namespaced(id: String) -> String {
     if id.contains(':') {
         id
     } else {

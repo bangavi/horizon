@@ -208,8 +208,9 @@ mod tests {
         wolf.extra.set_body(Some("minecraft:wolf_armor".into()));
         // Levels change below 95%, 69% and 32% of the 64 points left, that is
         // after 4, 20 and 44 points of wear.
-        let hurt = |wolf: &mut Mob, damage: f32| {
-            crate::mobs::wolf::hurt_armor(wolf, damage);
+        let mut level = crate::health::TestLevel::new(0);
+        let mut hurt = |wolf: &mut Mob, damage: f32| {
+            crate::mobs::wolf::hurt_armor(wolf, &mut level.level(), damage);
             std::mem::take(&mut wolf.outbox)
         };
         let scutes = |events: &[MobEvent]| {

@@ -2,6 +2,11 @@
 //! takes a hit instead of the wolf's health, and the `Wolf.hurtArmor` that
 //! wears the piece on a hit it did not take.
 use super::{Damage, Mob, MobEvent, Species, WOLF_ARMOR_DURABILITY};
+use crate::{
+    enchant::EffectContext,
+    health::DamageLevel,
+    items::{ItemStack, Items},
+};
 use horizon_core::equipment_slot::EquipmentSlot;
 
 /// `Wolf.canArmorAbsorb`: it wears wolf armor and the damage type is neither
@@ -49,30 +54,70 @@ pub fn armor_max_damage(m: &Mob) -> Option<i32> {
 /// The `Wolf.hurtArmor` wear of a hit the armour did not take:
 /// `(int)Math.max(1.0F, damage / 4.0F)`. `doHurtEquipment` only wears the
 /// stack: the crack sound and scutes belong to `Wolf.actuallyHurt`'s
-/// absorbed branch alone.
-pub fn wear_body(m: &mut Mob, damage: f32) {
+/// absorbed branch alone. `damage_type` is the hit's.
+pub fn wear_body(m: &mut Mob, level: &mut DamageLevel<'_>, damage_type: &str, damage: f32) {
     // `Equippable.damageOnHurt`, which wolf armour has by default.
     let worn = m.extra.body_stack();
-    if worn.is_some_and(|stack| crate::item_sync::damage_on_hurt(stack, true)) {
-        wear(m, ((damage / 4.0).max(1.0)) as i32, false);
+    if worn.is_some_and(|stack| {
+        crate::item_sync::damage_on_hurt(stack, true)
+            && can_be_hurt_by(stack, level.tags(), damage_type)
+    }) {
+        wear(m, level, ((damage / 4.0).max(1.0)) as i32, false);
     }
+}
+
+/// `ItemStack.canBeHurtBy`: only a stack's own `damage_resistant` refuses a hit, as wolf armour
+/// has none by default.
+fn can_be_hurt_by(stack: &ItemStack, items: Option<&Items>, damage_type: &str) -> bool {
+    let own = (stack.data()).and_then(|data| data.other("minecraft:damage_resistant"));
+    !own.is_some_and(|resistant| {
+        horizon_items::properties::in_holder_set(resistant.get("types"), damage_type, |tag| {
+            let tag = crate::item_sync::namespaced(tag.to_owned());
+            items
+                .and_then(|items| items.enchantments.damage_tags.get(&tag))
+                .is_some_and(|types| types.contains(damage_type))
+        })
+    })
 }
 
 /// `Wolf.actuallyHurt`: the armor loses `ceil(damage)` durability, cracks at
 /// `Crackiness.WOLF_ARMOR` steps and breaks at its maximum.
-pub fn hurt_armor(m: &mut Mob, damage: f32) {
-    wear(m, damage.ceil() as i32, true);
+pub fn hurt_armor(m: &mut Mob, level: &mut DamageLevel<'_>, damage: f32) {
+    wear(m, level, damage.ceil() as i32, true);
 }
 
-/// `ItemStack.hurtAndBreak`: the piece loses `amount` durability, cracks at the
+/// `EnchantmentHelper.processDurabilityChange`: what Unbreaking on the piece leaves of `amount`.
+fn unbreaking_loss(m: &Mob, level: &mut DamageLevel<'_>, amount: i32) -> i32 {
+    const COMPONENT: &str = "minecraft:item_damage";
+    let Some((items, stack)) = level.tags().zip(m.extra.body_stack()) else {
+        return amount;
+    };
+    if amount <= 0 || !items.enchantments.has_component(stack, COMPONENT) {
+        return amount;
+    }
+    let ctx = EffectContext {
+        tool: Some(stack),
+        items: Some(items),
+        ..Default::default()
+    };
+    (items.enchantments).modify_value(Some(stack), COMPONENT, &ctx, level.random(), amount as f32)
+        as i32
+}
+
+/// `ItemStack.hurtAndBreak`: the piece loses `amount` durability, less what
+/// Unbreaking saves, cracks at the
 /// `Crackiness.WOLF_ARMOR` steps and breaks at its maximum, where
 /// `LivingEntity.onEquippedItemBroken` reports the slot's break. `cracks`:
 /// whether a crackiness step plays the crack sound and scutes, which only
 /// `Wolf.actuallyHurt` checks.
-fn wear(m: &mut Mob, amount: i32, cracks: bool) {
+fn wear(m: &mut Mob, level: &mut DamageLevel<'_>, amount: i32, cracks: bool) {
     let Some(max) = armor_max_damage(m) else {
         return;
     };
+    let amount = unbreaking_loss(m, level, amount);
+    if amount == 0 {
+        return;
+    }
     let crack = |lost: i32| {
         let left = (max - lost) as f32 / max as f32;
         [0.95_f32, 0.69, 0.32].iter().filter(|t| left < **t).count()
