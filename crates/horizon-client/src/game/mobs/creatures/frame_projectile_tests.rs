@@ -2,6 +2,9 @@
 //! gives the item up, an empty frame breaks, and a fixed one refuses the hit.
 use crate::game::Game;
 use horizon_client::chunk::Chunk;
+use horizon_client::mobs::Who;
+use horizon_client::projectiles::{Hit, Projectile, ProjectileKind};
+use horizon_core::geometry::Vec3;
 use horizon_core::position::ChunkPos;
 use std::sync::Arc;
 
@@ -166,4 +169,62 @@ fn a_mob_shot_without_mob_griefing_takes_the_item_but_not_the_frame() {
     assert!(game.projectile_hurts_frame_from(empty, mob, false, "minecraft:arrow"));
     assert_eq!(game.item_frames.len(), 1, "the empty frame broke");
     assert_eq!(dropped(&game, "minecraft:item_frame"), 1);
+}
+
+/// A `kind` of the mob 999's that strikes the entity `id` at `at`.
+fn strike(game: &mut Game<'_>, kind: ProjectileKind, id: u32, at: Vec3) {
+    let p = Projectile::new(kind, at, Some(Who::Mob(999)));
+    let who = Who::Mob(id);
+    game.projectile_hit(&p, Hit::Entity { who, at }).unwrap();
+}
+
+/// `ItemFrame.hurtServer` takes any damage, the 0 of `Snowball.onHitEntity` and
+/// the 1 of a wind charge alike: the item comes out, then the frame breaks.
+#[test]
+#[ignore = "daily"]
+fn a_snowball_and_a_wind_charge_hurt_frames() {
+    let mut resources = None;
+    let mut game = game(&mut resources);
+    for z in [6.5, 12.5] {
+        assert!(game.run_command(&format!(
+            "summon minecraft:item_frame 3.5 64.5 {z} {{Facing:4b,Item:{{id:\"minecraft:diamond\",count:1}}}}"
+        )));
+    }
+    let id = game.item_frames[1].id;
+    for (diamonds, frames) in [(1, 2), (1, 1)] {
+        assert!(
+            game.run_command("summon minecraft:snowball 0.5 64.5 6.5 {Motion:[1.0d,0.0d,0.0d]}")
+        );
+        for _ in 0..10 {
+            game.tick_projectiles().unwrap();
+        }
+        assert_eq!(dropped(&game, "minecraft:diamond"), diamonds);
+        assert_eq!(game.item_frames.len(), frames);
+    }
+    assert_eq!(dropped(&game, "minecraft:item_frame"), 1);
+    let at = Vec3::new(3.9, 64.5, 12.5);
+    strike(&mut game, ProjectileKind::WindCharge, id, at);
+    assert_eq!(dropped(&game, "minecraft:diamond"), 2);
+}
+
+/// `LlamaSpit.onHitEntity` deals 1 and `ShulkerBullet.onHitEntity` 4 to a boat
+/// as well, which `VehicleEntity.hurtServer` counts tenfold.
+#[test]
+#[ignore = "daily"]
+fn llama_spit_and_shulker_bullets_hurt_boats() {
+    let mut resources = None;
+    let mut game = game(&mut resources);
+    let bullet = ProjectileKind::ShulkerBullet {
+        target: None,
+        dir: None,
+        steps: 0,
+        delta: [0.0; 3],
+        seed: 0,
+    };
+    for (z, kind, damage) in [(4.5, ProjectileKind::LlamaSpit, 10.0), (10.5, bullet, 40.0)] {
+        assert!(game.run_command(&format!("summon minecraft:oak_boat 2.5 64 {z}")));
+        let id = game.boats.last().unwrap().id;
+        strike(&mut game, kind, id, Vec3::new(2.5, 64.3, z));
+        assert_eq!(game.boats.last().unwrap().damage, damage);
+    }
 }

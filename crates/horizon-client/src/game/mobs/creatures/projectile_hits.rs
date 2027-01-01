@@ -197,17 +197,11 @@ impl Game<'_> {
     /// A projectile's hurt of `amount` on the boat or minecart `id`
     /// (`VehicleEntity.hurtServer`): even 0 shakes it (`Snowball`, `ThrownEgg`,
     /// `ThrownEnderpearl` `.onHitEntity`), 5 from a small fireball destroys it.
+    /// A burning one, as a fireball always is, sets off a TNT minecart
+    /// (`MinecartTNT.damageSourceIgnitesTnt`).
     pub(in crate::game) fn hurt_vehicle(&mut self, p: &Projectile, id: u32, amount: f32) {
         let (cause, creative) = self.projectile_source(p.owner, p.guest);
-        let damage_kind = self.projectile_damage_kind(p);
-        let damage_type = source_damage_type(Damage {
-            kind: damage_kind,
-            attacker: p.owner,
-            from: None,
-            attacker_species: None,
-            direct: false,
-            direct_on_fire: false,
-        });
+        let damage_type = projectile_targets::direct_damage_type(p);
         if let Some(i) = self.boats.iter().position(|b| b.id == id) {
             let kind = self.boats[i].entity_type();
             if !self.vehicle_refuses_projectile(p, id, &kind, damage_type) {
@@ -220,7 +214,7 @@ impl Game<'_> {
                     i,
                     amount,
                     creative,
-                    false,
+                    p.on_fire(),
                     super::minecarts::CartHit::projectile(p.owner, p.guest),
                 );
             }

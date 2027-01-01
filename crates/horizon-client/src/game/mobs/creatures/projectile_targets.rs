@@ -82,24 +82,7 @@ impl Game<'_> {
         if !self.armor_stands.iter().any(|a| a.id == id) {
             return false;
         }
-        let damage_type = match p.kind {
-            ProjectileKind::Arrow { .. } => "minecraft:arrow",
-            ProjectileKind::Trident { .. } => "minecraft:trident",
-            // `DamageSources.fireball`: `unattributed_fireball` without an owner.
-            ProjectileKind::SmallFireball | ProjectileKind::LargeFireball { .. } => {
-                if p.owner.is_some() {
-                    "minecraft:fireball"
-                } else {
-                    "minecraft:unattributed_fireball"
-                }
-            }
-            ProjectileKind::WitherSkull { .. } => "minecraft:wither_skull",
-            ProjectileKind::WindCharge | ProjectileKind::BreezeWindCharge => {
-                "minecraft:wind_charge"
-            }
-            // `ThrowableProjectile`s hurt with `thrown`, which a stand refuses.
-            _ => "minecraft:thrown",
-        };
+        let damage_type = direct_damage_type(p);
         let causing = match p.owner {
             Some(Who::Player) => Some(Target::Player),
             Some(Who::Mob(owner)) => Some(Target::Mob(owner)),
@@ -120,18 +103,21 @@ impl Game<'_> {
         self.finish_arrow_hit(arrow, outcome);
         true
     }
-    /// AbstractArrow.onHitEntity on item frame `id`: spent when the frame took
-    /// the hit, turned back when a fixed one refused it (true). Not an arrow's
-    /// hit on a frame: false.
-    pub(in crate::game) fn arrow_hits_frame(&mut self, p: &Projectile, id: u32) -> bool {
-        if p.arrow.is_none() || !self.item_frames.iter().any(|f| f.id == id) {
+    /// A projectile's hit on item frame `id`: `ItemFrame.hurtServer`, which any
+    /// damage reaches, 0 included. An arrow is then spent, or turned back when a
+    /// fixed frame refused it (true). Any other projectile goes on to its own hit
+    /// (false): a break, a burst, an explosion. Not a frame: false.
+    pub(in crate::game) fn projectile_hits_attached(&mut self, p: &Projectile, id: u32) -> bool {
+        if !hurts_what_it_hits(p) {
             return false;
         }
         let source = super::super::nonliving_hurt::projectile_by(p);
-        let creative = self.creative_source_of(source);
-        let damage_type =
-            horizon_client::health::damage_type(self.projectile_damage_kind(p), source.is_some());
-        let hurt = self.projectile_hurts_frame_from(id, source, creative, damage_type);
+        let Some(hurt) = self.hurt_attached(id, source, direct_damage_type(p)) else {
+            return false;
+        };
+        if p.arrow.is_none() {
+            return false;
+        }
         let outcome = if hurt {
             EntityHit::Hurt
         } else {
@@ -139,6 +125,20 @@ impl Game<'_> {
         };
         self.finish_arrow_hit(p.clone(), outcome);
         true
+    }
+    /// `hurtServer` of the item frame `id` for a projectile's hit: whether it took
+    /// the hit, or `None` when `id` is no frame.
+    pub(in crate::game) fn hurt_attached(
+        &mut self,
+        id: u32,
+        source: Option<Target>,
+        damage_type: &str,
+    ) -> Option<bool> {
+        if self.item_frames.iter().any(|f| f.id == id) {
+            let (creative, _) = self.causing_abilities(source);
+            return Some(self.projectile_hurts_frame_from(id, source, creative, damage_type));
+        }
+        None
     }
     /// What a projectile can hit: the mobs, the player, the dragon's parts and
     /// the End crystals (under reserved ids, game/dragon.rs), and the vehicles
@@ -200,6 +200,42 @@ impl Game<'_> {
                     .collect()
             }),
         }
+    }
+}
+
+/// The damage type of a projectile's direct hit (`onHitEntity`).
+pub(in crate::game) fn direct_damage_type(p: &Projectile) -> &'static str {
+    match p.kind {
+        ProjectileKind::Arrow { .. } => "minecraft:arrow",
+        ProjectileKind::Trident { .. } => "minecraft:trident",
+        // `DamageSources.fireball`: `unattributed_fireball` without an owner.
+        ProjectileKind::SmallFireball | ProjectileKind::LargeFireball { .. } => {
+            if p.owner.is_some() {
+                "minecraft:fireball"
+            } else {
+                "minecraft:unattributed_fireball"
+            }
+        }
+        // `WitherSkull.onHitEntity`: `magic` without an owner.
+        ProjectileKind::WitherSkull { .. } if p.owner.is_none() => "minecraft:magic",
+        ProjectileKind::WitherSkull { .. } => "minecraft:wither_skull",
+        ProjectileKind::WindCharge | ProjectileKind::BreezeWindCharge => "minecraft:wind_charge",
+        ProjectileKind::LlamaSpit => "minecraft:spit",
+        ProjectileKind::ShulkerBullet { .. } => "minecraft:mob_projectile",
+        // `ThrowableItemProjectile`s hurt with `thrown`.
+        _ => "minecraft:thrown",
+    }
+}
+
+/// Whether the projectile's `onHitEntity` calls `hurtServer` on what it struck. A
+/// potion, a bottle and a dragon fireball only burst, and `LlamaSpit` needs its owner.
+fn hurts_what_it_hits(p: &Projectile) -> bool {
+    match p.kind {
+        ProjectileKind::Potion(..)
+        | ProjectileKind::ExperienceBottle
+        | ProjectileKind::DragonFireball => false,
+        ProjectileKind::LlamaSpit => p.owner.is_some(),
+        _ => true,
     }
 }
 

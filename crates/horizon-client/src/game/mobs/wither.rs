@@ -234,7 +234,11 @@ impl Game<'_> {
                         survived_hit = hit && m.alive();
                         hit && !m.alive()
                     }
-                    None => false,
+                    // VehicleEntity.hurtServer: the skull's damage to a boat or minecart.
+                    None => {
+                        self.hurt_vehicle(p, id, amount);
+                        false
+                    }
                 };
                 self.settle_creaking_hurt(id);
                 if survived_hit && live_owner.is_some() {

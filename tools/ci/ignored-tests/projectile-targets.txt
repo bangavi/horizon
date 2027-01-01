@@ -1,0 +1,4 @@
+# What projectiles and firework rockets strike besides mobs and players
+# (`Projectile.canHitEntity`), and what they do to it, using prepared vanilla resources.
+horizon-client game::creatures::frame_projectile_tests::a_snowball_and_a_wind_charge_hurt_frames lib daily resources
+horizon-client game::creatures::frame_projectile_tests::llama_spit_and_shulker_bullets_hurt_boats lib daily resources
