@@ -235,6 +235,16 @@ impl Game<'_> {
                             pl.air = *air;
                         }
                     }
+                    // LivingEntity.DATA_HEALTH_ID: the entity's health itself, without
+                    // LocalPlayer.hurtTo. A SetHealth after it with the same health
+                    // finds no drop, so it neither tilts the camera nor blinks the
+                    // hearts.
+                    (9, Value::Float(health)) => {
+                        if let Some(r) = self.remote.as_mut() {
+                            r.health.0 = *health;
+                        }
+                        self.apply_remote_health();
+                    }
                     // Entity.DATA_TICKS_FROZEN: the server's count of the
                     // powder snow freeze, which the client's own copy reads
                     // for the frost overlay, the frozen hearts and the

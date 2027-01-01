@@ -814,6 +814,8 @@ pub(super) struct Remote {
     /// mid-session (`studio::entity_mirror`).
     pub(super) entity_mirror: horizon_client::studio::entity_mirror::EntityMirror,
     pub(super) health: (f32, i32, f32),
+    /// The health the last `SetHealth` carried. `health` also follows the entity data.
+    last_set_health: f32,
     /// The exhaustion `horizon:exhaustion_sync` last delivered. `None` until a
     /// Horizon server sends it, and on a vanilla server.
     pub(in crate::game) exhaustion: Option<f32>,

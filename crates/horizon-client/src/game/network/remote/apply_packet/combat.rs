@@ -31,6 +31,9 @@ impl Game<'_> {
             });
             if let Some(pl) = self.player.as_mut() {
                 pl.health.animate_hurt();
+                // handleDamageEvent's damageCooldownTime: the hearts blink for a
+                // hit whose health comes in the entity data, not in SetHealth.
+                pl.health.hurt.cooldown = 20;
                 if !quiet {
                     let pitch = horizon_client::health::sound_pitch(&mut pl.random);
                     let sound = self.remote_hurt_sound(p.source_type);
@@ -294,7 +297,8 @@ impl Game<'_> {
     }
 
     pub(super) fn apply_set_health_packet(&mut self, p: &play::SetHealth) {
-        let previous = self.remote.as_ref().map(|r| r.health.0);
+        // The last SetHealth's: the entity data may have brought this health already.
+        let previous = self.remote.as_ref().map(|r| r.last_set_health);
         let revived = p.health > 0.0 && previous.is_some_and(|health| health <= 0.0);
         let flash = self.remote.as_mut().is_some_and(|r| {
             if revived {
@@ -303,6 +307,7 @@ impl Game<'_> {
             // A later block acknowledgement must never undo SetHealth.
             r.cake_prediction = None;
             r.health = (p.health, p.food, p.saturation);
+            r.last_set_health = p.health;
             r.own_synced.health = true;
             std::mem::replace(&mut r.flash_on_set_health, true)
         });

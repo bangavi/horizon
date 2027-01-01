@@ -271,6 +271,7 @@ impl Game<'_> {
         if let Some(r) = self.remote.as_mut() {
             r.death_message = None;
             r.health = (20.0, 20, 5.0);
+            r.last_set_health = 20.0;
             r.exhaustion = None;
             r.own_synced = Default::default();
             // handleRespawn: the new LocalPlayer is the camera and starts at tickCount 0.
