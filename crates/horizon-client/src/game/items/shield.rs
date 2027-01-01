@@ -320,10 +320,28 @@ impl Game<'_> {
             let _ = self.handle_mob_events(events);
             return;
         }
+        // `Hoglin.blockedByItem` and `Zoglin.blockedByItem`: an adult throws the
+        // defender, however much was blocked, in place of the default knockback.
+        let throws = matches!(
+            m.species(),
+            horizon_client::mobs::Species::Hoglin | horizon_client::mobs::Species::Zoglin
+        );
+        if throws
+            && let Some(p) = self.player.as_mut()
+            && let Some(m) = self.mobs.iter_mut().find(|m| m.id == id)
+            && !m.is_baby()
+        {
+            let resistance = p.attribute("minecraft:knockback_resistance").unwrap_or(0.0);
+            if let Some([x, y, z]) = horizon_client::mobs::piglin::throw(m, p.position, resistance)
+            {
+                let push = horizon_core::geometry::Vec3::new(x, y, z);
+                p.velocity = p.velocity.add_vector(push);
+            }
+        }
         self.blocked_by_attacker(
             &component,
             ([mx, mz], disable),
-            fully,
+            fully || throws,
             at,
             source,
             attack,

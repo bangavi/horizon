@@ -2092,3 +2092,6 @@ mod criterion_trigger_tests;
 #[cfg(test)]
 #[path = "combat/mob_weapon_hit_tests.rs"]
 mod mob_weapon_hit_tests;
+#[cfg(test)]
+#[path = "combat/refused_blow_tests.rs"]
+mod refused_blow_tests;

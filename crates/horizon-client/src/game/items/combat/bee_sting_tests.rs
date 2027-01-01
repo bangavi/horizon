@@ -8,14 +8,14 @@ use horizon_client::motion::PlayerMotion;
 use horizon_core::geometry::Vec3;
 use horizon_world::food::Difficulty;
 
-fn spawn(game: &mut Game<'_>, id: u32, kind: &str, position: Vec3) -> u32 {
+pub(super) fn spawn(game: &mut Game<'_>, id: u32, kind: &str, position: Vec3) -> u32 {
     let kind = game.res.mob_types().get(kind).unwrap().clone();
     game.mobs.push(Mob::new(id, kind, position, 0.0));
     id
 }
 
-/// One `Bee.doHurtTarget` from the bee, then the game's event handling.
-fn sting(game: &mut Game<'_>, bee_id: u32, who: Who) {
+/// One `doHurtTarget` from the bee, or another mob, then the game's event handling.
+pub(super) fn sting(game: &mut Game<'_>, bee_id: u32, who: Who) {
     let mut mobs = game.mobs.lift();
     let i = mobs.iter().position(|m| m.id == bee_id).unwrap();
     let mut test_level = horizon_client::health::TestLevel::new(0);
