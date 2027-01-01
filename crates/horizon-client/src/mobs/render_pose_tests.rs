@@ -374,6 +374,37 @@ fn a_scaled_upside_down_mob_flips_by_its_scaled_height() {
     }
 }
 
+/// `DrownedRenderer.setupRotations` turns a swimming drowned by `-10 - xRot` degrees around
+/// `boundingBoxHeight / 2 / entityScale`, inside the scaled pose stack: around the middle of its
+/// box (1.95 blocks high) at every scale.
+#[test]
+fn a_scaled_drowned_swims_around_the_middle_of_its_box() {
+    use horizon_core::geometry::Vec3;
+    let mut kind = (*crate::mobs::sensor_scan_tests::kind()).clone();
+    kind.id = "minecraft:drowned".into();
+    kind.species = Species::Drowned;
+    (kind.width, kind.height, kind.eye_height) = (0.6, 1.95, 1.74);
+    let mut m = Mob::new(1, std::sync::Arc::new(kind), Vec3::ZERO, 0.0);
+    (m.extra.swim.old, m.extra.swim.amount) = (1.0, 1.0);
+    for scale in [1.0_f32, 2.0, 0.5] {
+        m.extra.model_scale = scale;
+        let drawn = base_transform_at(&m, 1.0, glam::Mat4::IDENTITY);
+        // The model's feet and the middle of its box, 0.975 above them: 10 degrees swing the
+        // feet 0.975 * sin 10 back and lift them 0.975 * (1 - cos 10).
+        for (point, want) in [
+            ([0.0, 1.501, 0.0], [0.0, 0.014812, -0.169307]),
+            ([0.0, 0.526, 0.0], [0.0, 0.975, 0.0]),
+        ] {
+            let got = drawn.transform_point3(point.into());
+            let want = glam::Vec3::from(want) * scale;
+            assert!(
+                got.abs_diff_eq(want, 2.0e-4),
+                "scale {scale}: {point:?} at {got}, not {want}"
+            );
+        }
+    }
+}
+
 /// A player or mannequin lies down by `Pose.SLEEPING` alone: along its body
 /// yaw with no bed (`ints[1]` 0, or 5 for a sleeping position that is no
 /// bed), along the bed when there is one, and never by the bed without the

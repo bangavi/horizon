@@ -139,10 +139,10 @@ pub fn base_transform_at(m: &Mob, alpha: f32, origin: glam::Mat4) -> glam::Mat4 
     // every living entity, after the sleeping offset and before
     // setupRotations, so a pose translation scales with the model but the bed
     // it lies in does not.
-    let age_scale = builtin_age_scale(m);
+    let entity_scale = m.model_scale() * builtin_age_scale(m);
     let mut base = origin
         * sleep_offset
-        * glam::Mat4::from_scale(glam::Vec3::splat(m.model_scale() * age_scale))
+        * glam::Mat4::from_scale(glam::Vec3::splat(entity_scale))
         * pufferfish_bob(m, alpha)
         * rotation;
     if m.death_time > 0 && !crate::mobs::creaking::tearing_down(m) {
@@ -159,7 +159,7 @@ pub fn base_transform_at(m: &Mob, alpha: f32, origin: glam::Mat4) -> glam::Mat4 
         // `setupRotations`: translate `(boundingBoxHeight + 0.1F) / scale` (the stack is
         // already scaled and `height()` is scaled, so the world lift stays `height() + 0.1`),
         // then 180 around Z. Sleeping is checked first in vanilla, so sleepers never flip.
-        let lift = (m.height() + 0.1) / (m.model_scale() * age_scale);
+        let lift = (m.height() + 0.1) / entity_scale;
         base *= glam::Mat4::from_translation(glam::Vec3::new(0.0, lift, 0.0))
             * glam::Mat4::from_rotation_z(PI);
     }
@@ -198,11 +198,12 @@ pub fn base_transform_at(m: &Mob, alpha: f32, origin: glam::Mat4) -> glam::Mat4 
         }
     } else if m.species() == Species::Drowned {
         // DrownedRenderer.setupRotations: tip toward the look pitch about
-        // the middle of the box while swimming.
+        // the middle of the box while swimming. The stack is already scaled,
+        // so `boundingBoxHeight / 2 / entityScale`.
         let amount = m.extra.swim.amount(alpha);
         if amount > 0.0 {
             let pitch = m.previous_head_pitch + (m.head_pitch - m.previous_head_pitch) * alpha;
-            let middle = glam::Vec3::new(0.0, m.height() / 2.0, 0.0);
+            let middle = glam::Vec3::new(0.0, m.height() / 2.0 / entity_scale, 0.0);
             base *= glam::Mat4::from_translation(middle)
                 * glam::Mat4::from_rotation_x((amount * (-10.0 - pitch)).to_radians())
                 * glam::Mat4::from_translation(-middle);
