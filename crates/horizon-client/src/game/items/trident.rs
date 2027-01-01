@@ -1318,6 +1318,7 @@ impl Game<'_> {
                             [t.position.x, t.position.y, t.position.z],
                         ));
                         attack.projectile_is_arrow = true;
+                        attack.projectile_motion = Some([t.velocity.x, t.velocity.z]);
                         Self::set_projectile_weapon(&mut attack, Some(&t.stack));
                         attack.direct_nbt = self
                             .predicate_nbt(|g| {

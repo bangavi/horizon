@@ -443,3 +443,52 @@ fn a_shield_stops_a_snowball_from_the_front_only() {
         });
     }
 }
+
+/// `LivingEntity.dealDefaultKnockback`: a projectile pushes the way it flies
+/// (`Projectile.calculateHorizontalHurtKnockbackDirection`), not away from where it is, and
+/// `indicateDamage` gets the same direction.
+#[test]
+#[ignore = "daily"]
+fn a_projectile_pushes_a_player_along_its_flight() {
+    let arrow = ProjectileKind::Arrow {
+        base_damage: 2.0,
+        critical: false,
+        effect: None,
+    };
+    let strength = f64::from(0.4_f32);
+    for kind in [
+        arrow,
+        ProjectileKind::Snowball,
+        ProjectileKind::SmallFireball,
+        ProjectileKind::LlamaSpit,
+    ] {
+        with_guests(|game| {
+            // Flying +x past the middle of the box: its position alone would push to -z as well.
+            let at = Vec3::new(7.5, 65.0, 5.3);
+            let mut shot = Projectile::new(kind, at, Some(Who::Player));
+            shot.guest = Some(12);
+            shot.id = 101;
+            shot.previous = Vec3::new(6.5, 65.0, 5.3);
+            shot.velocity = Vec3::new(1.0, 0.0, 0.0);
+            let on = |who| horizon_client::projectiles::Hit::Entity { who, at };
+            let push = |body: &PlayerMotion| {
+                let [x, _, z] = body.hurt_log.last().unwrap().knockback.unwrap();
+                [x, z]
+            };
+
+            place_guest_victim(game);
+            game.projectile_hits_player(&shot, on(Who::Mob(13)), super::Victim::Guest(13))
+                .unwrap();
+            let guest = game.lan.as_ref().unwrap().hub.guest(13).unwrap();
+            assert_eq!(push(guest.motion.as_ref().unwrap()), [strength, 0.0]);
+
+            place_host_victim(game, false);
+            game.projectile_hit(&shot, on(Who::Player)).unwrap();
+            let host = game.player.as_ref().unwrap();
+            assert_eq!(push(host), [strength, 0.0]);
+            // `atan2(0, -1)` is 180 degrees, less the player's yaw of 0.
+            let dir = host.health.indicated_dir.unwrap();
+            assert!((dir.abs() - 180.0).abs() < 1.0e-3, "{dir}");
+        });
+    }
+}

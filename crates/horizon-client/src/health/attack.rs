@@ -83,6 +83,16 @@ impl Attack {
                 items.item_in_tag("minecraft:knocks_back_players_even_with_zero_damage", item)
             })
     }
+    /// `LivingEntity.dealDefaultKnockback`: where the push on a player comes from, (`xd`, `zd`)
+    /// off `victim`: against the direct projectile's flight, else the source position, else none.
+    pub fn knockback_from(&self, damage_type: &str, victim: [f64; 2]) -> [f64; 2] {
+        match self.projectile_motion {
+            Some([x, z]) if self.is_projectile(self.projectile_direct(damage_type)) => [-x, -z],
+            _ => self
+                .position
+                .map_or([0.0; 2], |at| [at[0] - victim[0], at[2] - victim[1]]),
+        }
+    }
     /// The direct entity passed by the damage factory, not whichever entity is nearby.
     pub fn projectile_direct(&self, damage_type: &str) -> i32 {
         if let Some(direct) = self.direct {

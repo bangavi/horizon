@@ -794,6 +794,10 @@ pub struct Attack {
     /// The item of the projectile's `getWeaponItem`, recorded for every hit: that weapon's, or
     /// the ball itself (`ThrowableBallProjectile`). None for an egg or a pearl.
     pub projectile_weapon_item: Option<std::sync::Arc<str>>,
+    /// The projectile's horizontal movement as it hit, the way its hit pushes a player
+    /// (`Projectile.calculateHorizontalHurtKnockbackDirection`). None for a thrown potion or a
+    /// firework rocket, which push away from their position.
+    pub projectile_motion: Option<[f64; 2]>,
     /// The verified causing player's UUID, when the attacker is a player.
     pub player_uuid: Option<[i32; 4]>,
     /// What it holds, or none when it is not known (no native mod listens: the game only
@@ -819,6 +823,7 @@ pub static NO_ATTACK: Attack = Attack {
     position: None,
     projectile_weapon: None,
     projectile_weapon_item: None,
+    projectile_motion: None,
     player_uuid: None,
     held: [None, None],
     direct_nbt: None,

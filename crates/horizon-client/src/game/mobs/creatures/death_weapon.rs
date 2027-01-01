@@ -40,6 +40,9 @@ impl Game<'_> {
             shot.entity_type(),
             [shot.position.x, shot.position.y, shot.position.z],
         ));
+        // `AbstractThrownPotion` answers from its position instead.
+        attack.projectile_motion = (!matches!(shot.kind, ProjectileKind::Potion(..)))
+            .then_some([shot.velocity.x, shot.velocity.z]);
         attack.projectile_is_large_fireball =
             matches!(shot.kind, ProjectileKind::LargeFireball { .. });
         attack.projectile_is_potion = matches!(shot.kind, ProjectileKind::Potion(..));
