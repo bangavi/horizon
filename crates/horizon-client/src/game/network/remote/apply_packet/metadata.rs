@@ -377,7 +377,29 @@ impl Game<'_> {
         self.native_client_entity_data_size(p.id, &p.values);
     }
 
+    /// `ClientPacketListener.handleSetEquipment` on this player: `LivingEntity.setItemSlot` for
+    /// each slot, the main hand in the selected hotbar slot (`PlayerEquipment.set`). A vanilla
+    /// server tells only the others; a plugin can tell the player too.
+    fn apply_own_equipment(&mut self, p: &play::SetEquipment) {
+        let before = self.creative_stacks();
+        for (slot, item) in &p.slots {
+            let stack = self.to_stack(item);
+            match *slot {
+                0 => self.inventory[self.selected] = stack,
+                1 => self.offhand = stack,
+                // Feet, legs, chest, head.
+                2..=5 => self.armor[usize::from(5 - *slot)] = stack,
+                _ => {}
+            }
+        }
+        self.remote_synced_since(&before);
+    }
+
     pub(super) fn apply_set_equipment_packet(&mut self, p: play::SetEquipment) {
+        if self.remote.as_ref().is_some_and(|r| r.entity_id == p.id) {
+            self.apply_own_equipment(&p);
+            return;
+        }
         self.remote_object_equipment(p.id, &p.slots);
         let items: Vec<(u8, Option<Arc<str>>, Option<ItemStack>)> = p
             .slots

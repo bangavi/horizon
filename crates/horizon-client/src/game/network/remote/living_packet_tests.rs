@@ -260,3 +260,36 @@ fn the_creative_screen_keeps_its_cursor_item() {
         assert!(game.carried.is_none());
     });
 }
+
+/// `ClientPacketListener.handleSetEquipment` calls `setItemSlot` on any living entity, this
+/// client's own player included.
+#[test]
+#[ignore = "daily"]
+fn equipment_sent_for_the_own_player_goes_into_its_slots() {
+    with_client_game(|game| {
+        let _server = logged_client(game);
+        game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 64.0, 0.5)).unwrap());
+        game.selected = 3;
+        let items = [
+            (0, "minecraft:stone"),
+            (1, "minecraft:shield"),
+            (2, "minecraft:iron_boots"),
+            (5, "minecraft:iron_helmet"),
+        ];
+        let slots = items
+            .iter()
+            .map(|(slot, item)| (*slot, Some(Stack::new(game.item_id(item), 1))))
+            .collect();
+        game.handle_packet(C::SetEquipment(play::SetEquipment { id: 7, slots }))
+            .unwrap();
+        let held = [
+            &game.inventory[3],
+            &game.offhand,
+            &game.armor[3],
+            &game.armor[0],
+        ];
+        for ((_, item), stack) in items.iter().zip(held) {
+            assert_eq!(stack.as_ref().map(|s| &*s.item), Some(*item));
+        }
+    });
+}
