@@ -108,14 +108,13 @@ impl Game<'_> {
             if food && m.health < m.attrs.max_health {
                 // feed(player, hand, stack, 2, 1).
                 let sound = nautilus::eat_sound(m);
-                // TamableAnimal.feed: heals 2 x the food's nutrition, 1 for an
-                // item with no food component.
+                // TamableAnimal.feed: heals 2 x the nutrition of the stack's own
+                // `food`, 1 for a stack without it.
+                let default = self.res.items().get(item).and_then(|i| i.food);
                 let nutrition = self
-                    .res
-                    .items()
-                    .get(item)
-                    .and_then(|i| i.food.as_ref())
-                    .map(|f| f.0 as i32);
+                    .held()
+                    .and_then(|held| horizon_client::item_sync::food(held, default))
+                    .map(|(nutrition, _)| nutrition as i32);
                 let m = &mut self.mobs[index];
                 m.heal(&self.loop_context, nautilus::feed_heal(nutrition));
                 self.use_nautilus_food(item);

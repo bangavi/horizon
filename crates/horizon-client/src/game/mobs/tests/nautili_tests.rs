@@ -122,3 +122,37 @@ fn a_tame_zombie_nautilus_at_full_health_falls_in_love() {
         );
     }
 }
+
+/// `TamableAnimal.feed` heals by the nutrition of the stack's own `food` times the species'
+/// factor (wolf 2, cat 1, nautilus 2), or by its default (2, 1 and 1) once the food is removed.
+#[test]
+#[ignore = "daily"]
+fn a_pet_heals_by_the_fed_stacks_own_food() {
+    use horizon_core::nbt::Tag;
+    let mut resources = None;
+    let mut game = game(&mut resources);
+    let own = || Tag::compound([("nutrition", Tag::Int(3)), ("saturation", Tag::Float(0))]);
+    let removed = || Tag::compound([] as [(&str, Tag); 0]);
+    for (kind, item, fed, unfed) in [
+        ("minecraft:wolf", "minecraft:chicken", 6.0, 2.0),
+        ("minecraft:cat", "minecraft:cod", 3.0, 1.0),
+        ("minecraft:nautilus", "minecraft:cod", 6.0, 1.0),
+    ] {
+        for (component, value, healed) in [
+            ("minecraft:food", own(), fed),
+            ("!minecraft:food", removed(), unfed),
+        ] {
+            spawn(&mut game, kind, 13, [2.5, 64.0, 2.5]);
+            let owner = game.acting_player_uuid();
+            let pet = &mut game.mobs[0];
+            pet.extra.tame = true;
+            pet.extra.owner = Some(owner);
+            pet.health = 1.0;
+            let mut food = ItemStack::new(item, 1);
+            food.data_mut().set_other(component, Some(value));
+            game.inventory[0] = Some(food);
+            assert!(game.interact_entity(target(13)).unwrap(), "{kind}");
+            assert_eq!(game.mobs[0].health, 1.0 + healed, "{kind}: {component}");
+        }
+    }
+}

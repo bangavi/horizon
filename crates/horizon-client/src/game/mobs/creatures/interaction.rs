@@ -270,6 +270,11 @@ impl Game<'_> {
         let acting = self.acting_player_uuid();
         let sneaking =
             self.keys.held(Action::Sneak) || self.keys.raw(&winit::keyboard::KeyCode::ShiftRight);
+        // TamableAnimal.feed: the nutrition of the held stack's own `food`.
+        let nutrition = held.as_ref().and_then(|h| {
+            let default = self.res.items().get(&item).and_then(|i| i.food);
+            horizon_client::item_sync::food(h, default).map(|(nutrition, _)| nutrition as f32)
+        });
         let held_damage = held.as_ref().map_or(0, |h| h.damage as i32);
         let held_extra = held.as_ref().and_then(|h| h.extra.clone());
         let species = self.mobs[index].species();
@@ -424,15 +429,9 @@ impl Game<'_> {
             // Wolf.mobInteract: heal, dye the collar or sit/stand when tame;
             // a bone tames a wild one a third of the time.
             Species::Wolf if m.extra.tame && is_food && m.health < m.attrs.max_health => {
-                let heal = self
-                    .res
-                    .items()
-                    .get(&item)
-                    .and_then(|i| i.food.as_ref())
-                    .map_or(2.0, |f| f.0 as f32 * 2.0);
                 // TamableAnimal.feed(.., 2.0F, 2.0F): heals twice the nutrition,
                 // then playEatingSound, which wolves leave empty.
-                m.heal(&self.loop_context, heal);
+                m.heal(&self.loop_context, nutrition.map_or(2.0, |n| n * 2.0));
                 fed = true;
             }
             // Wolf.mobInteract: the owner puts wolf armor on a tamed adult.
@@ -546,14 +545,8 @@ impl Game<'_> {
                     && m.health < m.attrs.max_health
                     && !collar_dye_blocked =>
             {
-                let heal = self
-                    .res
-                    .items()
-                    .get(&item)
-                    .and_then(|i| i.food.as_ref())
-                    .map_or(1.0, |f| f.0 as f32);
-                // TamableAnimal.feed.
-                m.heal(&self.loop_context, heal);
+                // TamableAnimal.feed(.., 1.0F, 1.0F).
+                m.heal(&self.loop_context, nutrition.unwrap_or(1.0));
                 fed = true;
                 eat = eating_sound(m, &mut self.world.random);
             }
