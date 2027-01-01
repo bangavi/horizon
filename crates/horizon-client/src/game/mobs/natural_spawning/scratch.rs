@@ -95,10 +95,9 @@ impl SpawnScratch {
     /// The counter's only reader is `collect`, which calls this first, so a
     /// section change reaches the counter at the next pass that runs. Ticks
     /// that run no pass at all leave nothing unread either: a frozen tick
-    /// feeds it at the next unfrozen pass, with the section it left, and the
-    /// two that never pass again, a debug world (`tickChunks` does nothing)
-    /// and the entity ids exhausted (nothing spawns until the world reopens),
-    /// have no spawning pass left to read it. Vanilla moves the counter on
+    /// feeds it at the next unfrozen pass, with the section it left, and with
+    /// the entity ids exhausted (nothing spawns until the world reopens) no
+    /// spawning pass is left to read it. Vanilla moves the counter on
     /// every movement packet where Horizon keeps one position per player per
     /// tick, so a player's several moves in one tick reach it as the last one,
     /// and two players' moves in one tick in the level's order rather than the

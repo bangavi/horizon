@@ -196,10 +196,9 @@ pub fn thundering_now(
     sky_light: bool,
     has_ceiling: bool,
     is_end: bool,
-    world_debug: bool,
 ) -> bool {
     let weather = sky_light && !has_ceiling && !is_end;
-    rain > 0.2 && thunder > 0.9 && weather && !world_debug
+    rain > 0.2 && thunder > 0.9 && weather
 }
 
 /// Whether `state` belongs to the world's `#minecraft:lightning_rods`.

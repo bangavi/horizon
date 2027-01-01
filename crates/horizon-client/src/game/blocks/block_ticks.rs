@@ -682,31 +682,25 @@ impl Game<'_> {
         // (`tick_moving_pistons`, `tick_block_entities`, vanilla's :455) that
         // tick below :412.
         self.block_ticks.begin_handling_tick();
-        // ServerLevel.tick: a Debug world runs no scheduled block or fluid ticks, and
-        // ServerChunkCache.tickChunks no random ticks.
-        let debug = self.world_debug;
-        if !debug {
-            let switched = mod_api::__private::mods_switched();
-            if switched != self.block_ticks.last_mods_switched {
-                self.block_ticks.last_mods_switched = switched;
-                self.block_ticks.wake_deferred();
-            }
-            // A failed tick still leaves the flag down behind it.
-            if let Err(e) = self.tick_scheduled() {
-                self.block_ticks.end_handling_tick();
-                return Err(e);
-            }
+        let switched = mod_api::__private::mods_switched();
+        if switched != self.block_ticks.last_mods_switched {
+            self.block_ticks.last_mods_switched = switched;
+            self.block_ticks.wake_deferred();
+        }
+        // A failed tick still leaves the flag down behind it.
+        if let Err(e) = self.tick_scheduled() {
+            self.block_ticks.end_handling_tick();
+            return Err(e);
         }
         horizon_threads::work::clear_work();
         // Read `RANDOM_TICK_SPEED` after scheduled ticks so any callback fired during
         // `tick_scheduled()` (e.g. a sniffer egg hatch listener) that raises it from 0
         // still takes effect on this tick.
-        let random_ticks_on = !debug
-            && self
-                .ui
-                .rules
-                .int_at(horizon_client::gamerules::vanilla::RANDOM_TICK_SPEED)
-                > 0;
+        let random_ticks_on = self
+            .ui
+            .rules
+            .int_at(horizon_client::gamerules::vanilla::RANDOM_TICK_SPEED)
+            > 0;
         scratch.ticking.clear();
         if random_ticks_on {
             self.keep_random_tick_chunks(&mut scratch.ticking_list);

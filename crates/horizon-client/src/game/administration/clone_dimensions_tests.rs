@@ -106,6 +106,29 @@ fn an_unknown_clone_dimension_fails_and_clones_nothing() {
     assert!(run(&mut game, "execute if block 12 100 0 chest").0);
 }
 
+/// SetBlockCommand, FillCommand and CloneCommands have no debug check: a Debug world's blocks
+/// change like any other level's.
+#[test]
+#[ignore = "daily"]
+fn commands_change_the_blocks_of_a_debug_world() {
+    let mut game_resources = None;
+    let mut game = game(&mut game_resources);
+    game.world_debug = true;
+    for command in [
+        "setblock 4 100 0 gold_block",
+        "fill 5 100 0 6 100 0 gold_block",
+        "clone 4 100 0 6 100 0 8 100 0",
+    ] {
+        assert!(run(&mut game, command).0, "{command}");
+    }
+    for x in [4, 5, 6, 8, 9, 10] {
+        assert!(
+            run(&mut game, &format!("execute if block {x} 100 0 gold_block")).0,
+            "{x}"
+        );
+    }
+}
+
 /// Opens `dim`'s level through the same adapter the clone uses and gives it
 /// the empty chunk at the origin, then returns to `back`.
 fn load_chunk_in(game: &mut Game<'_>, dim: Dim, back: Dim) {

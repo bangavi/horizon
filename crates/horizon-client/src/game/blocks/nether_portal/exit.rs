@@ -386,9 +386,6 @@ impl Game<'_> {
             self.enter_level(target).ok()?;
         }
         let created = self.with_level(|b, level, ticks| {
-            if level.debug && !level.client_side {
-                return None;
-            }
             b.create_portal(level, ticks, approximate, x_axis, &border, logical)
         });
         let _ = self.process_level_events();

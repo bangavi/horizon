@@ -468,16 +468,9 @@ mod tests {
             Err(())
         });
 
-        // A debug world refuses writes: no synthetic rectangle, even for a parked target.
+        // Outside a transaction, find_or_create_portal_exit builds one and returns it, in a
+        // Debug world as in any other (`Level.setBlock` has no debug check).
         game.world_debug = true;
-        assert_eq!(
-            game.level_find_or_create_portal_exit(overworld, [0, 64, 0], [0.6, 1.8]),
-            Err(PortalError::NoExit)
-        );
-        assert_eq!(game.dim, Dim::Overworld);
-        game.world_debug = false;
-
-        // Outside a transaction, find_or_create_portal_exit builds one and returns it.
         let created = game
             .level_find_or_create_portal_exit(overworld, [0, 64, 0], [0.6, 1.8])
             .expect("creates exit portal in parked Nether");
@@ -488,11 +481,7 @@ mod tests {
             PortalRotation::new(PortalAngle::Turn(0.0), PortalAngle::Turn(0.0))
         );
 
-        game.world_debug = true;
-        assert_eq!(
-            game.level_find_or_create_portal_exit(overworld, [0, 64, 0], [0.6, 1.8]),
-            Ok(created)
-        );
+        assert_eq!(game.dim, Dim::Overworld);
         game.world_debug = false;
 
         // Subsequent read finds the newly built exit.

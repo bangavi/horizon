@@ -184,10 +184,6 @@ impl Game<'_> {
             return Ok(0);
         };
         let state = self.block_state(&b)?;
-        // SetBlockCommand.setBlock: `ServerLevel.isDebug` fails it.
-        if self.world_debug {
-            return Err(err("commands.setblock.failed", &[]));
-        }
         // Level.getBlockState reaches ServerChunkCache.getChunk(FULL, true).
         self.streaming
             .record_full_column_access(&self.world, (pos[0] >> 4, pos[2] >> 4));
@@ -324,10 +320,6 @@ impl Game<'_> {
         let limit = limit_override.unwrap_or(vanilla_limit).max(1);
         if area > i64::from(limit) {
             return Err(err("commands.fill.toobig", &[&limit, &area]));
-        }
-        // FillCommand.fillBlocks: `ServerLevel.isDebug` fails it.
-        if self.world_debug {
-            return Err(err("commands.fill.failed", &[]));
         }
         let state = self.block_state(&block)?;
         let (hollow, outline, destroy, strict, keep) = (

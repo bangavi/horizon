@@ -133,10 +133,6 @@ impl Game<'_> {
         }
         // CloneCommands.clone: every column of both boxes must be loaded, in each level.
         self.clone_boxes_loaded([(from_dim, a, b), (to_dim, dest, dmax)])?;
-        // CloneCommands.clone: the destination level being a Debug world fails it.
-        if self.world_debug {
-            return Err(err("commands.clone.failed", &[]));
-        }
         let filter = match ctx.get("filter") {
             Some(Arg::Block(f)) => Some(f.clone()),
             _ => None,

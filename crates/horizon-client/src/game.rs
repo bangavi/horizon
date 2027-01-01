@@ -583,8 +583,6 @@ struct GameLevel<'w> {
     native_player: Option<u128>,
     /// The acting player's entity id, beside `native_player`.
     native_player_entity: Option<i32>,
-    /// `Level.isDebug`: `setBlock` changes nothing.
-    debug: bool,
     native_sounds: &'w mut Vec<creatures::NativeSound>,
     loop_context: &'w horizon_world::native_load_context::LoopContext,
     native_particles: &'w mut Vec<lan_particles::QueuedParticle>,
@@ -2046,8 +2044,7 @@ struct Game<'a> {
     server_motion: Option<ServerMotionTables>,
     /// The world is superflat (`ServerLevel.isFlat`, for every dimension).
     world_flat: bool,
-    /// The world is the Debug preset (`Level.isDebug`, for every dimension): its blocks
-    /// cannot be changed and nothing ticks.
+    /// The world is the Debug preset (`WorldData.isDebugWorld`).
     world_debug: bool,
     /// A server's players on their way to another level, each waiting for
     /// the destination to load around them.

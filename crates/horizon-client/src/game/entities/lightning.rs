@@ -249,7 +249,6 @@ impl Game<'_> {
             self.world.shape.sky_light,
             self.world.shape.has_ceiling,
             self.dim == super::Dim::End,
-            self.world_debug,
         )
     }
 

@@ -1227,10 +1227,6 @@ impl LevelAccess for GameLevel<'_> {
         self.world.cardinal_blocks(pos.x, pos.y, pos.z)
     }
     fn set_raw(&mut self, pos: BlockPos, state: BlockStateId) -> Option<BlockStateId> {
-        // `Level.setBlock`: a server level of the Debug preset never changes.
-        if self.debug && !self.client_side {
-            return None;
-        }
         if !self.world.loaded(pos.x, pos.z)
             || pos.y < self.world.bottom_y()
             || pos.y >= self.world.top_y()
@@ -1571,7 +1567,7 @@ impl LevelAccess for GameLevel<'_> {
         self.install_block_entity(pos, nbt, None);
     }
     fn can_write_mod_feature(&self, pos: BlockPos) -> bool {
-        !self.client_side && !self.debug && self.is_loaded(pos)
+        !self.client_side && self.is_loaded(pos)
     }
     fn load_feature_block_entity(
         &mut self,
