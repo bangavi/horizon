@@ -2475,3 +2475,65 @@ fn a_creative_start_with_a_sword_breaks_nothing_on_the_server() {
         }
     });
 }
+
+/// `Minecraft.pauseGame`: Escape, F3+Escape and a lost focus end a drawn bow's use with
+/// CANCEL_USE_ITEM (7), never RELEASE_USE_ITEM (6), a lost focus behind an open screen too.
+#[test]
+#[ignore = "daily"]
+fn pausing_cancels_the_item_in_use() {
+    use super::super::Screen;
+    use horizon_client::debug_keys::KeyAction;
+    use std::time::{Duration, Instant};
+    use winit::keyboard::KeyCode;
+    type Pause = fn(&mut Game<'_>);
+
+    with_game(|game| {
+        let (mut reader, _writer) = creative_client_at_stone(game);
+        game.remote.as_mut().unwrap().level_load.finish();
+        game.title = None;
+        game.options.no_pause = false;
+        let pauses: [(&str, Screen, Pause); 4] = [
+            ("escape", Screen::Playing, |game| {
+                game.key_pressed(KeyCode::Escape, KeyCode::Escape).unwrap();
+            }),
+            ("f3+escape", Screen::Playing, |game| {
+                game.debug_keys.modifier_down = true;
+                game.debug_key(KeyCode::Escape, KeyAction::Press);
+                game.debug_keys.modifier_down = false;
+            }),
+            ("focus", Screen::Playing, |game| {
+                game.focus_lost = Some(Instant::now() - Duration::from_secs(1));
+                game.pause_if_inactive();
+                game.focus_lost = None;
+            }),
+            ("focus behind a container", Screen::Inventory, |game| {
+                game.focus_lost = Some(Instant::now() - Duration::from_secs(1));
+                game.pause_if_inactive();
+                game.focus_lost = None;
+            }),
+        ];
+        for (name, screen, pause) in pauses {
+            game.screen = screen;
+            game.inventory[game.selected] = Some(ItemStack::new("minecraft:bow", 1));
+            game.using = Some((game.selected, 20));
+            pause(game);
+            let shown = match screen {
+                Screen::Playing => Screen::Paused,
+                _ => screen,
+            };
+            assert_eq!(game.screen, shown, "{name}");
+            assert_eq!(game.using, None, "{name}");
+            assert_eq!(next_player_action(&mut reader), (7, [0; 3]), "{name}");
+        }
+    });
+}
+
+/// The 26.3 client had no `cancelUsingItem`: its use ran on behind the menu until released.
+#[test]
+fn pausing_cancels_the_use_only_from_26_4() {
+    use horizon_protocol::adapter::ServerVersion;
+    assert!(super::input::pause_cancels_use(ServerVersion::Current));
+    assert!(super::input::pause_cancels_use(ServerVersion::V26_4));
+    assert!(!super::input::pause_cancels_use(ServerVersion::V26_3));
+    assert!(!super::input::pause_cancels_use(ServerVersion::V26_2));
+}
