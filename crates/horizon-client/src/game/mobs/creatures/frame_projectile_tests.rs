@@ -38,8 +38,12 @@ fn game<'a>(resources: &'a mut Option<std::sync::Arc<crate::game::Resources>>) -
 
 /// An arrow from `(0.5, 64.5, z)` flying east into the wall at x = 4.
 fn shoot(game: &mut Game<'_>, z: f64) {
+    shoot_from(game, 64.5, z);
+}
+
+fn shoot_from(game: &mut Game<'_>, y: f64, z: f64) {
     assert!(game.run_command(&format!(
-        "summon minecraft:arrow 0.5 64.5 {z} {{Motion:[1.0d,0.0d,0.0d]}}"
+        "summon minecraft:arrow 0.5 {y} {z} {{Motion:[1.0d,0.0d,0.0d]}}"
     )));
     for _ in 0..10 {
         game.tick_projectiles().unwrap();
@@ -227,4 +231,71 @@ fn llama_spit_and_shulker_bullets_hurt_boats() {
         strike(&mut game, kind, id, Vec3::new(2.5, 64.3, z));
         assert_eq!(game.boats.last().unwrap().damage, damage);
     }
+}
+
+/// `BlockAttachedEntity.isPickable` and `hurtServer`: an arrow breaks a painting,
+/// a cushion and a leash knot and is spent; the lead on the knot falls.
+#[test]
+#[ignore = "daily"]
+fn an_arrow_breaks_paintings_cushions_and_leash_knots() {
+    use crate::game::commands::Target;
+    use horizon_client::mobs::leash::Holder;
+    let mut resources = None;
+    let mut game = game(&mut resources);
+    for command in [
+        "summon minecraft:painting 3.5 64.5 5.5 {block_pos:[I;3,64,5],facing:1b,variant:\"minecraft:kebab\"}",
+        "summon minecraft:cushion 2.5 64 8.5",
+        "setblock 2 64 11 oak_fence",
+        "summon minecraft:pig 2.5 70 11.5 {NoAI:1b}",
+    ] {
+        assert!(game.run_command(command), "{command}");
+    }
+    let knot = Some(Holder::Knot([2, 64, 11]));
+    let pig = game.mobs.last().unwrap().id;
+    game.mobs
+        .iter_mut()
+        .find(|m| m.id == pig)
+        .unwrap()
+        .extra
+        .leash = knot;
+    game.tie_knot([2, 64, 11]);
+
+    // Without `mobGriefing` a mob's shot is refused.
+    assert!(game.run_command("gamerule mob_griefing false"));
+    let (painting, mob) = (game.paintings[0].id, Some(Target::Mob(999)));
+    assert_eq!(
+        game.hurt_attached(painting, mob, "minecraft:arrow"),
+        Some(false)
+    );
+    assert_eq!(game.paintings.len(), 1);
+
+    shoot(&mut game, 5.5);
+    assert!(game.paintings.is_empty());
+    assert_eq!(dropped(&game, "minecraft:painting"), 1);
+    shoot_from(&mut game, 64.15, 8.5);
+    assert!(game.cushions.is_empty());
+    shoot(&mut game, 11.5);
+    assert!(game.resident_entities.knots.is_empty());
+    let pig = game.mobs.iter().find(|m| m.id == pig).unwrap();
+    assert_eq!(pig.extra.leash, None);
+    assert_eq!(dropped(&game, "minecraft:lead"), 1);
+    assert!(
+        game.creatures.projectiles.is_empty(),
+        "every arrow is spent"
+    );
+}
+
+/// `FallingBlockEntity.isPickable`, whose `hurtServer` refuses every hit: the
+/// arrow is turned back in front of it (`ProjectileDeflection.REVERSE`).
+#[test]
+#[ignore = "daily"]
+fn an_arrow_bounces_off_a_falling_block() {
+    let mut resources = None;
+    let mut game = game(&mut resources);
+    assert!(game.run_command(
+        "summon minecraft:falling_block 2.5 64 8.5 {BlockState:{Name:\"minecraft:sand\"},Time:1,NoGravity:1b}"
+    ));
+    shoot(&mut game, 8.5);
+    assert_eq!(game.falling.len(), 1);
+    assert!(game.creatures.projectiles[0].position.x < 2.01);
 }

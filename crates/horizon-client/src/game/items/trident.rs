@@ -1420,13 +1420,9 @@ impl Game<'_> {
                             let by = t.guest.map_or(Target::Player, Target::Guest);
                             self.command_damage_stand(id, "minecraft:trident", Some(by));
                         } else {
-                            // ItemFrame.hurtServer: the item comes out, or the frame breaks.
-                            self.projectile_hurts_frame_from(
-                                id,
-                                cause,
-                                creative,
-                                "minecraft:trident",
-                            );
+                            // BlockAttachedEntity.hurtServer: a frame's item comes
+                            // out, or the frame, painting, cushion or knot breaks.
+                            self.hurt_attached(id, cause, "minecraft:trident");
                         }
                         // ThrownTrident.onHitEntity on another player.
                         if let Some(conn) = self.trident_guest_conn(id) {

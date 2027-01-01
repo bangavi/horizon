@@ -2,3 +2,6 @@
 # (`Projectile.canHitEntity`), and what they do to it, using prepared vanilla resources.
 horizon-client game::creatures::frame_projectile_tests::a_snowball_and_a_wind_charge_hurt_frames lib daily resources
 horizon-client game::creatures::frame_projectile_tests::llama_spit_and_shulker_bullets_hurt_boats lib daily resources
+horizon-client game::creatures::frame_projectile_tests::an_arrow_bounces_off_a_falling_block lib daily resources
+horizon-client game::creatures::frame_projectile_tests::an_arrow_breaks_paintings_cushions_and_leash_knots lib daily resources
+horizon-client game::fishing::root_vehicle_tests::a_flying_hook_catches_an_item_frame_and_a_falling_block lib daily resources
