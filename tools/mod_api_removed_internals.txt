@@ -3734,3 +3734,5 @@ horizon_client::game::win::Game<'_>::win_key  #30661
 horizon_client::game::remote::boat_interact_passes  #32641
 # A stop now also runs what waits for a player: tasks_left counts both, entity_tasks_left names them.
 horizon_client::game::region_tasks::Tasks::region_tasks  kind=method  #32798
+# The level access no longer asks whether the world is a Debug one: its blocks change and tick like any other's.
+horizon_client::game::GameLevel<'_>::debug  kind=field  #32909
