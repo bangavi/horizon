@@ -22,7 +22,7 @@ mod world;
 pub use shulker_bullet::STEPS;
 pub use world::{
     ProjectileWorld, border_bounce, border_stop, clip_including_border, honey_slide,
-    stuck_speed_of, swept_cells,
+    projectile_bubble_push, stuck_speed_of, swept_cells,
 };
 
 /// A new projectile entity's own random: vanilla seeds every entity's random
@@ -392,6 +392,9 @@ pub struct Projectile {
     /// so the caller also plays its generic burn sound. Reset with
     /// [`Self::fire_destroyed`]'s tick.
     lava_destroyed: bool,
+    /// `AbstractHurtingProjectile.killIfTooHigh` removed this projectile before
+    /// normal impact hooks could observe a synthetic block hit.
+    height_removed: bool,
     /// The shooter's bow enchantments (Power, Punch, Flame, Piercing).
     pub bonus: crate::mobs::gear::ArrowBonus,
     /// Arrows' `AbstractArrow` state (ticked by `arrows::tick`).
@@ -719,6 +722,7 @@ impl Projectile {
             put_out: (None, Vec::new()),
             hit_border: false,
             lava_destroyed: false,
+            height_removed: false,
             bonus: Default::default(),
             acceleration,
             needs_sync: false,
