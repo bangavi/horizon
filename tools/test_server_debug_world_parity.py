@@ -14,9 +14,10 @@ RULES = ('advance_weather', 'advance_time', 'spawn_wandering_traders', 'tnt_expl
 BLOCKS = {1: 'air', 3: 'stone', 5: 'granite', 7: 'polished_granite', 9: 'diorite'}
 # The entity grid's side, and the cells of the block grid around its last column and its last row.
 ENTITIES = 13
-EDGE = range(160, 184)
-SETUP = {'ticking': 'frozen', 'block 3': True, 'block 4': False, 'barrier': True, 'a stone placed': True,
-         'sand in the air, frozen': True, 'ticking after unfreeze': 'running', 'sand in the air, later': False}
+EDGE = range(176, 204)
+SETUP = {'row 176': True, 'row 203': False, 'column 176': True, 'column 203': False, 'ticking': 'frozen',
+         'block 3': True, 'block 4': False, 'barrier': True, 'a stone placed': True, 'sand in the air, frozen': True,
+         'ticking after unfreeze': 'running', 'sand in the air, later': False}
 
 
 def until_loaded(server, *places):
@@ -42,9 +43,9 @@ def script(server):
              'the player at the spawn': server.passes(f'positioned 0 80 0 if entity @a[name={PLAYER},distance=..16]')}
     for rule in RULES:
         found[f'rule {rule}'] = ask(server, f'gamerule minecraft:{rule}', r'is currently set to:? (\w+)')
-    server.run('forceload add -112 -112 -1 -1', 'forceload add 0 0 15 15', 'forceload add 0 320 7 368',
-               'forceload add 320 0 368 7')
-    until_loaded(server, (-112, -112), (-1, -1), (-56, -56), (3, 3), (1, 320), (1, 368), (320, 1), (368, 1))
+    server.run('forceload add -112 -112 -1 -1', 'forceload add 0 0 15 15', 'forceload add 0 352 7 407',
+               'forceload add 352 0 407 7')
+    until_loaded(server, (-112, -112), (-1, -1), (-56, -56), (3, 3), (1, 352), (1, 407), (352, 1), (407, 1))
     for z, block in BLOCKS.items():
         found[f'block {z}'] = server.passes(f'if block 1 70 {z} minecraft:{block}')
     found['block 4'] = server.passes('unless block 1 70 4 minecraft:air')
