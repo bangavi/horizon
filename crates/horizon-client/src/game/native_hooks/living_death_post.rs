@@ -108,7 +108,7 @@ mod tests {
         impl Hooks for Again {
             fn mob_killed(&self, host: &mut dyn ServerHost, event: &mut MobKilledEvent) {
                 let dead = host.entity(event.entity).unwrap();
-                let hurt = host.entity_hurt(dead, "minecraft:generic", 1.0, None, None);
+                let hurt = dead.hurt(host, "minecraft:generic", 1.0, None, None);
                 assert_eq!(hurt, Some(false));
             }
         }
