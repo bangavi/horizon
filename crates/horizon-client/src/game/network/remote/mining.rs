@@ -203,7 +203,9 @@ impl Game<'_> {
                 // `destroyBlockPos` remains the last target after the break;
                 // if that position is filled again before the next pick, a
                 // held attack resumes it without sending a second START.
-                r.destroying = Some((pos, face, 0.0));
+                // `destroyDirection` is null by then, so that resumed break first
+                // sends CHANGE_DESTROY_DIRECTION: no face is u8::MAX.
+                r.destroying = Some((pos, u8::MAX, 0.0));
                 r.is_destroying = false;
                 r.destroy_delay = 5;
             }

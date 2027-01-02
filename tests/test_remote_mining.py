@@ -2,7 +2,8 @@
 
 Vanilla reference: MultiPlayerGameMode.startDestroyBlock/continueDestroyBlock.
 The first_person parity harness separately checks consecutive instant breaks
-against the pinned client; this fixture catches drift in the multiplayer path.
+against the pinned client, and remote_mining compares random click scripts with it;
+this fixture pins what neither covers.
 """
 import os
 from pathlib import Path
@@ -15,13 +16,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-@unittest.skipUnless(shutil.which("rustc"), "requires Rust")
-class RemoteMiningTests(unittest.TestCase):
-    def test_break_timing_and_packets(self):
-        source = (next(ROOT.glob('crates/horizon-client/src/game/*/remote/mining.rs'))).read_text()
-        start = source.index("    pub(super) fn stop_remote_mining_body(")
-        end = source.index("    pub(super) fn veto_mining_prediction_body(", start)
-        fixture = r'''
+GAME = r'''
 #![allow(dead_code)]
 #[derive(Clone, Copy)]
 struct Hit { pos: [i32; 3], face: u8 }
@@ -147,6 +142,9 @@ impl Game {
     }
 METHOD
 }
+'''
+
+CHECKS = r'''
 fn main() {
     let mut game = Game::new(1.0, 1.0, false);
     game.veto = true;
@@ -298,16 +296,32 @@ fn main() {
         ]
     );
 }
-'''.replace("METHOD", source[start:end].replace("pub(super) fn", "fn").replace("_body(", "("))
+'''
+
+
+def compile_with(main, directory):
+    """Compile the live methods from `mining.rs` in the scripted `Game` with `main`; returns the program's path.
+
+    `tools/test_remote_mining_parity.py` runs the same `Game` beside the vanilla client."""
+    source = (next(ROOT.glob('crates/horizon-client/src/game/*/remote/mining.rs'))).read_text(encoding='utf-8')
+    start = source.index("    pub(super) fn stop_remote_mining_body(")
+    end = source.index("    pub(super) fn veto_mining_prediction_body(", start)
+    methods = source[start:end].replace("pub(super) fn", "fn").replace("_body(", "(")
+    path = Path(directory)
+    (path / "main.rs").write_text(GAME.replace("METHOD", methods) + main, encoding='utf-8')
+    probe = path / ("probe.exe" if os.name == "nt" else "probe")
+    compiled = subprocess.run(["rustc", "--edition=2024", str(path / "main.rs"), "-o", str(probe)],
+                              capture_output=True, text=True)
+    if compiled.returncode:
+        raise AssertionError(compiled.stderr)
+    return probe
+
+
+@unittest.skipUnless(shutil.which("rustc"), "requires Rust")
+class RemoteMiningTests(unittest.TestCase):
+    def test_break_timing_and_packets(self):
         with tempfile.TemporaryDirectory(prefix="remote-mining-") as directory:
-            path = Path(directory)
-            (path / "main.rs").write_text(fixture)
-            probe = path / ("probe.exe" if os.name == "nt" else "probe")
-            compile_result = subprocess.run(
-                ["rustc", "--edition=2024", str(path / "main.rs"), "-o", str(probe)],
-                capture_output=True, text=True,
-            )
-            self.assertEqual(compile_result.returncode, 0, compile_result.stderr)
+            probe = compile_with(CHECKS, directory)
             result = subprocess.run([str(probe)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
