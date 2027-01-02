@@ -11,14 +11,16 @@ except ImportError:
     from console_parity import PLAYER, main as compare
 
 NAME = 'server-stack-components-parity'
-WORN = '"minecraft:equippable":{slot:"body"}'
+# Only an item that has the `damage` component wears (`ItemStack.isDamageableItem`).
+TEN = '"minecraft:max_damage":10,"minecraft:damage":0'
+WORN = f'{TEN},"minecraft:equippable":{{slot:"body"}}'
 # The animal, what it wears with which components, the blow and its type.
 ARMOUR = {
-    'horse armour as it is': ('horse', 'leather_horse_armor', '"minecraft:max_damage":10', 8, 'mob_attack'),
-    'horse armour that wears': ('horse', 'leather_horse_armor', f'"minecraft:max_damage":10,{WORN}', 8, 'mob_attack'),
-    'fireproof horse armour': ('horse', 'leather_horse_armor', f'"minecraft:max_damage":10,{WORN},'
+    'horse armour as it is': ('horse', 'leather_horse_armor', TEN, 8, 'mob_attack'),
+    'horse armour that wears': ('horse', 'leather_horse_armor', WORN, 8, 'mob_attack'),
+    'fireproof horse armour': ('horse', 'leather_horse_armor', f'{WORN},'
                                '"minecraft:damage_resistant":{types:"#minecraft:is_fire"}', 8, 'in_fire'),
-    'a stone on a wolf': ('wolf', 'stone', f'"minecraft:max_stack_size":1,"minecraft:max_damage":10,{WORN}', 4, 'mob_attack'),
+    'a stone on a wolf': ('wolf', 'stone', f'"minecraft:max_stack_size":1,{WORN}', 4, 'mob_attack'),
     'wolf armour': ('wolf', 'wolf_armor', '', 3, 'mob_attack'),
     'wolf armour for five hits': ('wolf', 'wolf_armor', '"minecraft:max_damage":5', 3, 'mob_attack'),
     'wolf armour for two hits': ('wolf', 'wolf_armor', '"minecraft:max_damage":2', 3, 'mob_attack'),
