@@ -341,6 +341,7 @@ fn an_arrow_bounces_off_a_falling_block() {
 fn the_second_shot_of_a_tick_flies_past_what_the_first_broke() {
     let mut resources = None;
     let mut game = game(&mut resources);
+    assert!(game.run_command("difficulty normal"));
     for kind in ["snowball", "arrow"] {
         assert!(game.run_command("summon minecraft:cushion 2.5 64 8.5"));
         let shot = format!("summon minecraft:{kind} 1.5 64.2 8.5 {{Motion:[2.0d,0.0d,0.0d]}}");
