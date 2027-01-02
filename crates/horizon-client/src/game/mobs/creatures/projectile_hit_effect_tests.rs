@@ -261,6 +261,7 @@ fn a_refused_shot_gives_its_shooter_no_kill_credit() {
     with_game(|game| {
         game.level.player_uuid = Some([0, 0, 0, 123]);
         let victim = pig(game, 5, 4.5, 4.5);
+        assert!(game.run_command("difficulty normal"));
         assert!(game.run_command("summon enderman 8.5 200 8.5 {NoAI:1b}"));
         assert!(game.run_command(
             "summon sulfur_cube 12.5 200 4.5 {NoAI:1b,equipment:{body:{id:\"minecraft:stone\",count:1}}}"

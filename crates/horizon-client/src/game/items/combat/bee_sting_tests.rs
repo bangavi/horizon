@@ -20,8 +20,12 @@ pub(super) fn sting(game: &mut Game<'_>, bee_id: u32, who: Who) {
     let i = mobs.iter().position(|m| m.id == bee_id).unwrap();
     let mut test_level = horizon_client::health::TestLevel::new(0);
     let mut events = Vec::new();
+    let others: Vec<_> = (mobs.iter())
+        .filter(|m| m.id != bee_id)
+        .map(|m| crate::game::creatures::seen(m, None, game.items()))
+        .collect();
     {
-        let w = game.mob_world_base(&[]);
+        let w = game.mob_world_base(&others);
         let mut cx = Cx {
             w: &w,
             level: &mut test_level.level(),
