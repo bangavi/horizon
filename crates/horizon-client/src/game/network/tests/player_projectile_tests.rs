@@ -409,6 +409,48 @@ fn a_snowball_hurts_a_guest_without_damage_and_an_egg_does_nothing() {
     }
 }
 
+/// A mod that protects a guest from an arrow protects them from the push of a snowball too.
+#[test]
+#[ignore = "daily"]
+fn a_mod_can_refuse_a_snowball_on_a_guest() {
+    struct Protect;
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for Protect {
+        fn attack_entity(
+            &self,
+            _: &mut dyn mod_api::ServerHost,
+            event: &mut mod_api::AttackEntityEvent<'_>,
+        ) -> mod_api::Flow {
+            assert_eq!(event.entity, 13);
+            mod_api::Flow::Cancel
+        }
+    }
+    let mods = vec![mod_api::ModEntry::new("protect", Box::new(Protect))];
+    mod_platform::testing::with_mods(mods.into(), || {
+        with_guests(|game| {
+            place_guest_victim(game);
+            let at = Vec3::new(7.5, 65.0, 5.0);
+            let mut shot = Projectile::new(ProjectileKind::Snowball, at, Some(Who::Player));
+            shot.guest = Some(12);
+            shot.id = 101;
+            shot.velocity = Vec3::new(1.5, 0.0, 0.0);
+            game.projectile_hits_player(
+                &shot,
+                horizon_client::projectiles::Hit::Entity {
+                    who: Who::Mob(13),
+                    at,
+                },
+                super::Victim::Guest(13),
+            )
+            .unwrap();
+            let guest = game.lan.as_ref().unwrap().hub.guest(13).unwrap();
+            let body = guest.motion.as_ref().unwrap();
+            assert_eq!(body.health.hurt.hurt_time, 0);
+            assert!(body.hurt_log.iter().all(|hit| hit.knockback.is_none()));
+        });
+    });
+}
+
 /// `LivingEntity.applyItemBlocking`: a raised shield stops a snowball's push with its block
 /// sound and no wear, as far as its arc reaches.
 #[test]
@@ -440,6 +482,9 @@ fn a_shield_stops_a_snowball_from_the_front_only() {
                 blocked.then_some(&1)
             );
             assert_eq!(game.offhand.as_ref().unwrap().damage, 0);
+            // ENTITY_HURT_PLAYER is told `damageBlocked.isPresent()`, 0 or not.
+            let (view, _) = game.combat.criterion_views.last().unwrap();
+            assert_eq!(view.blocked, blocked);
         });
     }
 }
@@ -523,5 +568,55 @@ fn a_shield_blocks_by_where_the_arrow_hit() {
             let host = game.player.as_ref().unwrap();
             assert_eq!(host.health.health() < 20.0, health_lost);
         });
+    }
+}
+
+/// `LargeFireball.onHit` and `WitherSkull.onHit` hurt the player before they explode, and
+/// `ServerPlayer.die` runs inside that hurt: the explosion finds the inventory on the ground.
+/// A player whom only the explosion kills drops it after that, and it stays.
+#[test]
+#[ignore = "daily"]
+fn an_exploding_shot_destroys_the_items_of_the_player_it_killed() {
+    for kind in [
+        ProjectileKind::LargeFireball { power: 1 },
+        ProjectileKind::WitherSkull { dangerous: false },
+    ] {
+        for (health, kept) in [(1.0, 0), (7.0, 1)] {
+            with_guests(|game| {
+                game.world.chunks.insert(
+                    (0, 0),
+                    std::sync::Arc::new(horizon_client::chunk::Chunk::empty(0, 0)),
+                );
+                place_guest_victim(game);
+                game.as_guest(13, |g| {
+                    g.inventory[0] =
+                        Some(horizon_client::items::ItemStack::new("minecraft:dirt", 8));
+                    g.player
+                        .as_mut()
+                        .unwrap()
+                        .set_health(health, false)
+                        .unwrap();
+                })
+                .unwrap();
+                let at = Vec3::new(7.7, 64.5, 5.0);
+                let mut shot = Projectile::new(kind.clone(), at, None);
+                shot.id = 101;
+                shot.previous = Vec3::new(6.0, 64.5, 5.0);
+                shot.velocity = Vec3::new(1.5, 0.0, 0.0);
+                game.projectile_hit(
+                    &shot,
+                    horizon_client::projectiles::Hit::Entity {
+                        who: Who::Mob(13),
+                        at,
+                    },
+                )
+                .unwrap();
+                game.tick_guests();
+                let guest = game.lan.as_ref().unwrap().hub.guest(13).unwrap();
+                assert!(guest.dead, "{kind:?} at {health} health");
+                assert!(guest.inventory[0].is_none());
+                assert_eq!(game.dropped.len(), kept, "{kind:?} at {health} health");
+            });
+        }
     }
 }
