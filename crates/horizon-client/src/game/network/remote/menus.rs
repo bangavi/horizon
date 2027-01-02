@@ -516,6 +516,14 @@ impl Game<'_> {
         self.remote_close_local();
         self.mod_screen_detached_menu = detached.or(prior);
         let before = self.screen;
+        if let Some(r) = self.remote.as_mut().filter(|r| r.level_load.screen_up()) {
+            // `setScreen(null)` takes the LevelLoadingScreen down and brings back the
+            // chat it opened over (`restoreChatScreen`). The load itself goes on.
+            r.level_load.close_screen();
+            if before == Screen::Playing {
+                return;
+            }
+        }
         let overlay = self.screen_over_playing() || self.ui.chat_screen.is_some();
         if before == Screen::Playing && !overlay {
             // No screen is open: `setScreen(null)` has nothing to take down.
@@ -718,6 +726,13 @@ impl Game<'_> {
         }
     }
     /// ClientboundOpenScreenPacket for the menus Horizon draws.
+    /// `Gui.setScreen`: a screen the server just opened takes the LevelLoadingScreen's place.
+    pub(super) fn replace_loading_screen(&mut self) {
+        let opened = self.screen != Screen::Playing || self.screen_over_playing();
+        if let Some(r) = self.remote.as_mut().filter(|_| opened) {
+            r.level_load.close_screen();
+        }
+    }
     pub(super) fn remote_open_screen_body(&mut self, p: play::OpenScreen) {
         // A new RecipeBookComponent owns fresh ghost slots and an overlay,
         // even when the server replaces a menu without a close packet.
