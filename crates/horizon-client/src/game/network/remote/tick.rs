@@ -110,8 +110,8 @@ impl Game<'_> {
                 "narrator.ready_to_play",
                 &[],
             ));
+            self.capture_loaded_world();
         }
-        self.capture_loaded_world();
     }
 
     /// `LocalPlayer.tickDeath` removes the body on its twentieth dead tick.
@@ -835,6 +835,22 @@ mod tests {
             .unwrap();
             assert!(!game.remote_screen_up());
             assert!(game.book.is_some(), "the book is showing");
+            // Once the level is ready, only a loading screen gives way to the grabbed pointer.
+            let grabs = |game: &mut crate::game::Game<'_>| {
+                // `LevelLoadTracker.tickClientLoad` doesn't wait for a spectator's chunk.
+                game.player.as_mut().unwrap().spectator = true;
+                game.hand_input.clicks.miss_time = 0;
+                for now in [1_000_000, 2_000_000] {
+                    game.tick_client_load_at(now);
+                }
+                assert!(!game.remote.as_ref().unwrap().level_load.is_active());
+                // `MouseHandler.grabMouse` sets `missTime`.
+                game.hand_input.clicks.miss_time == 10000
+            };
+            assert!(!grabs(game) && game.book.is_some());
+            game.book = None;
+            load(game);
+            assert!(grabs(game));
 
             // A pack prompt comes back to the loading screen, whatever opens nothing meanwhile;
             // a close takes both down.
