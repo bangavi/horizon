@@ -132,18 +132,6 @@ pub(super) enum Slot {
     Saddle,
 }
 impl Slot {
-    pub(super) fn name(self) -> &'static str {
-        match self {
-            Self::MainHand => "mainhand",
-            Self::OffHand => "offhand",
-            Self::Feet => "feet",
-            Self::Legs => "legs",
-            Self::Chest => "chest",
-            Self::Head => "head",
-            Self::Body => "body",
-            Self::Saddle => "saddle",
-        }
-    }
     pub(super) fn from_name(name: &str) -> Option<Self> {
         Some(match name {
             "mainhand" => Self::MainHand,
