@@ -1,6 +1,6 @@
 //! Damage intake, armor/resistance/absorption soak, knockback, and death protection (`Mob::hurt_server`).
 use super::{
-    Aim, Damage, DamageKind, Mob, MobEvent, Species, StoredEffect, Who, ai, aquatic, armadillo,
+    Aim, Damage, DamageKind, Mob, MobEvent, Species, StoredEffect, Who, ai, aquatic,
     armor, axolotl, camel, drops, enderman, entity_sounds, equine, gear, golem, hurt_by,
     infested_silverfish, living, raider, shulker, sulfur_cube, warden, wolf,
 };
