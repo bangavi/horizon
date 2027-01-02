@@ -2,6 +2,7 @@
 use super::*;
 use crate::game::native_projectiles::impact_probe::{Action, point, with_probe};
 use horizon_client::mobs::Mob;
+use std::sync::Arc;
 
 fn launch(game: &mut Game<'_>, lifetime: i32) {
     let mut r = Rocket::remote(71, Vec3::new(0.5, 64.5, 0.5), Vec3::new(4.0, 0.0, 0.0));
