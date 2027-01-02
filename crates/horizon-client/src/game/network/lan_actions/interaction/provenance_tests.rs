@@ -160,13 +160,16 @@ fn provenance_guest_disappearance_is_soft_and_attributed_uses_are_terminal() {
                 _ => {
                     game.as_guest(12, |game| match item {
                         "minecraft:powder_snow_bucket" => {
-                            game.world.chunks.insert(
-                                (0, 0),
-                                Arc::new(horizon_client::chunk::Chunk::empty(0, 0)),
-                            );
-                            game.block_ticks
-                                .add_empty_chunk(horizon_core::position::ChunkPos::new(0, 0))
-                                .unwrap();
+                            // The case before this one left its chunk.
+                            if !strips {
+                                game.world.chunks.insert(
+                                    (0, 0),
+                                    Arc::new(horizon_client::chunk::Chunk::empty(0, 0)),
+                                );
+                                game.block_ticks
+                                    .add_empty_chunk(horizon_core::position::ChunkPos::new(0, 0))
+                                    .unwrap();
+                            }
                             let stone = game
                                 .pack
                                 .assets
