@@ -124,7 +124,10 @@ fn a_throw_moves_its_target_in_the_tick_of_the_blow() {
             let mobs: Vec<_> = (game.mobs.iter())
                 .map(|m| (m.id, m.position, m.ai.target))
                 .collect();
-            assert!(struck, "no blow on {victim}, refused: {refused:?}, {mobs:?}");
+            assert!(
+                struck,
+                "no blow on {victim}, refused: {refused:?}, {mobs:?}"
+            );
         });
     }
 }
