@@ -779,7 +779,9 @@ impl Game<'_> {
             }
             // A menu whose screen opens replaces a dialog, as below.
             self.close_dialogs();
-            self.remote_open_lectern(target.unwrap_or_default());
+            // An overlay: `screen` stays `Playing`, so the caller can't tell.
+            let opened = self.remote_open_lectern(target.unwrap_or_default());
+            self.replace_loading_screen(opened);
             return;
         }
         if let Some(kind) = Self::remote_station_kind(&menu) {

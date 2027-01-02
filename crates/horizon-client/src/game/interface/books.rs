@@ -1435,13 +1435,13 @@ impl Game<'_> {
         })
     }
     /// A server's `minecraft:lectern` menu: LecternScreen, its book and
-    /// page to come (`remote_lectern_book`, `remote_lectern_page`).
-    pub(super) fn remote_open_lectern(&mut self, key: (i32, i32, i32)) {
+    /// page to come (`remote_lectern_book`, `remote_lectern_page`). Whether it opened.
+    pub(super) fn remote_open_lectern(&mut self, key: (i32, i32, i32)) -> bool {
         self.open_book(BookScreen::View {
             pages: Vec::new(),
             page: 0,
             lectern: Some(key),
-        });
+        })
     }
     /// `LecternScreen.bookChanged`: the menu's book slot.
     pub(super) fn remote_lectern_book(&mut self, book: Option<ItemStack>) {

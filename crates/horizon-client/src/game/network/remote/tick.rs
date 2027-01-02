@@ -823,6 +823,19 @@ mod tests {
             assert!(!game.remote_screen_up());
             assert!(game.screen != Screen::Playing, "the menu is showing");
 
+            // So does a lectern's book.
+            load(game);
+            let menu = game.remote.as_ref().unwrap().builtin.get("minecraft:menu");
+            let menu = menu.unwrap().id("minecraft:lectern").unwrap();
+            game.handle_packet(C::OpenScreen(play::OpenScreen {
+                container: 4,
+                menu,
+                title: horizon_core::nbt::Tag::String("Lectern".into()),
+            }))
+            .unwrap();
+            assert!(!game.remote_screen_up());
+            assert!(game.book.is_some(), "the book is showing");
+
             // A pack prompt comes back to the loading screen, whatever opens nothing meanwhile;
             // a close takes both down.
             load(game);
