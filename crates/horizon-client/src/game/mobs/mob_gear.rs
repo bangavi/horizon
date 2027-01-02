@@ -64,7 +64,7 @@ impl Game<'_> {
             .filter(|s| !s.is_empty())
             .map(horizon_client::structure_blocks::loot_item_with_components)
             .collect();
-        self.search_drop_maps(&mut stacks, origin, false);
+        self.search_drop_maps(&mut stacks, Some(origin), false);
         for stack in stacks {
             // `resolveSlot`: a stack with `equippable` goes in its slot, any
             // other in the main hand, each slot once.
