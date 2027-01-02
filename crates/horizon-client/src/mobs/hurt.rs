@@ -397,14 +397,19 @@ impl Mob {
             self.knockback(level, f64::from(0.4f32), dx, dz, &source, amount);
         }
         ai::after_hurt(self, &source);
+        let mut saved = false;
         if self.health <= 0.0 {
             self.health = 0.0;
             // `LivingEntity.hurtServer`: a killing blow is taken by a
             // `death_protection` item in either hand instead of dying.
-            self.use_death_protection(level, &source);
+            saved = self.use_death_protection(level, &source);
         }
+        self.slain_by = source.attacker.filter(|_| !self.alive());
+        self.slain_body = None;
         self.remember_accepted_hit(level, &source, success);
-        if knock {
+        // `LivingEntity.hurtServer`: a blow `checkTotemDeathProtection` took plays neither the
+        // death sound nor the hurt one.
+        if knock && !saved {
             // playHurtSound (Mob: also resets the ambient sound clock) or the
             // death sound: makeSound draws the voice pitch whenever there is a sound.
             let dead = !self.alive();
@@ -431,8 +436,8 @@ impl Mob {
                 }
             }
             // playSecondaryHurtSound: a thorns hit sounds where the mob
-            // stands, silent or not, on HOSTILE for anything but a player.
-            if source.kind == DamageKind::Thorns {
+            // stands unless it is silent, on HOSTILE for anything but a player.
+            if source.kind == DamageKind::Thorns && !self.silent {
                 let at = [self.position.x, self.position.y, self.position.z];
                 self.outbox.push(MobEvent::SourcedSound(
                     "enchant.thorns.hit",

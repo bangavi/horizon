@@ -211,11 +211,22 @@ impl SaveDir {
     /// the neighbours' palettes, never recursively load or generate a chunk.
     pub(super) fn bake_upgraded_biomes(&self, tag: &Tag, chunk: &mut Chunk, biomes: &Biomes) {
         if only_biomes_to_bake(tag) {
-            self.bake_noise_biomes(chunk, biomes);
+            self.bake_noise_biomes(chunk, biomes, true);
         }
     }
 
-    pub(super) fn bake_noise_biomes(&self, chunk: &mut Chunk, biomes: &Biomes) {
+    /// Datafix 5116 rewrites every section. Otherwise a full chunk only needs
+    /// its leftover quart sections expanded, keeping per-block edits intact.
+    pub(super) fn bake_noise_biomes(&self, chunk: &mut Chunk, biomes: &Biomes, rewrite_all: bool) {
+        // Unsaved Nether and End padding has default quart palettes. It must
+        // never trigger neighbour reads for an otherwise finished column.
+        if !rewrite_all
+            && (self.shape.min_y..self.shape.max_y())
+                .step_by(16)
+                .all(|y| chunk.block_biomes_at_y(y))
+        {
+            return;
+        }
         let seed = self
             .datafix_context
             .get_or_init(|| DatafixContext::of(&self.root))
@@ -267,7 +278,7 @@ impl SaveDir {
             // At the edge of saved terrain extend the last available cell.
             let x = x.wrapping_sub(pos.x.wrapping_mul(4)).clamp(0, 3);
             let z = z.wrapping_sub(pos.z.wrapping_mul(4)).clamp(0, 3);
-            u32::from(chunk.biome(x * 4 + 2, y, z * 4 + 2))
+            u32::from(chunk.biome(x * 4, y, z * 4))
         };
         // Compare every cell that can win, including the margin. A queued
         // change, a missing neighbour, or a new biome table needs no separate
@@ -285,15 +296,19 @@ impl SaveDir {
                 cells.extend((0..height).map(|dy| sample(column, x, y0 + dy as i32, z) as u16));
             }
         }
-        let kept = self.upgrade_biomes.baked.lock().unwrap().get(key);
-        if let Some(kept) = kept
-            && kept.layout == layout
-            && kept.cells == cells
-        {
-            for (section, palette) in chunk.sections.iter_mut().zip(&kept.sections) {
-                Arc::make_mut(section).biomes = palette.clone();
+        // The cache key covers sampled cells only. A mixed column can also
+        // contain unsampled per-block edits, so never cache it as a full bake.
+        if rewrite_all {
+            let kept = self.upgrade_biomes.baked.lock().unwrap().get(key);
+            if let Some(kept) = kept
+                && kept.layout == layout
+                && kept.cells == cells
+            {
+                for (section, palette) in chunk.sections.iter_mut().zip(&kept.sections) {
+                    Arc::make_mut(section).biomes = palette.clone();
+                }
+                return;
             }
-            return;
         }
         let Ok(baked) = horizon_world::worldgen::biome_chunk::bake_block_biomes(
             pos,
@@ -308,6 +323,11 @@ impl SaveDir {
             return;
         };
         for (index, section) in chunk.sections.iter_mut().enumerate() {
+            if !rewrite_all
+                && section.biomes.strategy().kind == horizon_core::paletted::Kind::BlockBiomes
+            {
+                continue;
+            }
             if let Some(id) = baked.uniform_section(index) {
                 Arc::make_mut(section).biomes = PalettedContainer::new(BLOCK_BIOME_STRATEGY, *id);
             } else if let Some((palette, indices)) = baked.packed_section(index) {
@@ -318,6 +338,9 @@ impl SaveDir {
                 Arc::make_mut(section).biomes =
                     PalettedContainer::from_values(BLOCK_BIOME_STRATEGY, &values);
             }
+        }
+        if !rewrite_all {
+            return;
         }
         let bytes = cells.capacity() * 2
             + chunk

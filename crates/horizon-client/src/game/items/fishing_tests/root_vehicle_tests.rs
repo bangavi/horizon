@@ -78,6 +78,7 @@ fn cast_hook() -> Hook {
         on_ground: false,
         stuck: Vec3::ZERO,
         fall_distance: 0.0,
+        was_in_water: None,
         nibble: 0,
         time_until_lured: 0,
         time_until_hooked: 0,

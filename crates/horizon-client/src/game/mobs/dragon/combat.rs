@@ -463,7 +463,7 @@ impl Dragon {
     /// `ServerExplosion.hurtEntities` knockback on the dragon itself:
     /// `pushFromExplosion` adds `(1 - dist) * exposure` along the blast to
     /// its eye to the motion (`Entity.push`); the parts are not pushed.
-    pub(super) fn whole_box(&self) -> Aabb {
+    pub(in crate::game) fn whole_box(&self) -> Aabb {
         let p = self.position;
         Aabb::new(
             Vec3::new(p.x - 8.0, p.y, p.z - 8.0),
@@ -1028,7 +1028,7 @@ impl Game<'_> {
                         .play("minecraft:entity.ender_dragon.hurt", Some(at), 5.0, pitch);
                 }
             }
-            if kind == DamageKind::Thorns {
+            if kind == DamageKind::Thorns && !silent {
                 self.audio
                     .play("minecraft:enchant.thorns.hit", Some(at), 1.0, 1.0);
             }

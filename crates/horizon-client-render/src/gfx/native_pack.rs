@@ -205,22 +205,39 @@ fn frame_inputs(report: &Report, constants: &[(String, f64)]) -> (bool, bool) {
     (opaque, entities)
 }
 
-/// Whether a shader entry point reads the block light colour grid, directly or through a helper.
-/// The material module includes the displacement entry point as well as the material entry points.
-fn reads_block_light(stages: &[CheckedStage]) -> bool {
+/// Inspect every entry, including displacement in a material module. Naga's
+/// entry point usage includes reads through functions called by that entry.
+fn uses_resource(stages: &[CheckedStage], names: &[&str]) -> bool {
     stages.iter().any(|stage| {
         stage
             .module
             .global_variables
             .iter()
             .any(|(global, variable)| {
-                matches!(
-                    variable.name.as_deref(),
-                    Some("block_light_colors" | "block_light_grid")
-                ) && (0..stage.module.entry_points.len())
-                    .any(|entry| !stage.info.get_entry_point(entry)[global].is_empty())
+                variable
+                    .name
+                    .as_deref()
+                    .is_some_and(|name| names.contains(&name))
+                    && (0..stage.module.entry_points.len())
+                        .any(|entry| !stage.info.get_entry_point(entry)[global].is_empty())
             })
     })
+}
+
+fn reads_block_light(stages: &[CheckedStage]) -> bool {
+    uses_resource(stages, &["block_light_colors", "block_light_grid"])
+}
+
+fn needs_transmission(
+    shadow: &horizon_shader_api::manifest::Shadow,
+    stages: &[CheckedStage],
+) -> bool {
+    shadow.sprite
+        || shadow.extra_outputs != 0
+        // The scene variant of a ray-traced stage has separate shader code.
+        // The checked usage below describes only the ordinary entry points.
+        || stages.iter().any(|s| s.scene.is_some())
+        || uses_resource(stages, &["shadow_map_translucent", "shadow_color"])
 }
 
 /// `[reflection] scale`, or the value its `scale_option` picks (`0.5` when absent).
@@ -654,6 +671,7 @@ impl NativePack {
                     constants,
                     grid,
                 )?;
+                shadow.transmission = needs_transmission(s, &report.stages);
                 shadow.entities = option_on(constants, s.entities_option.as_ref());
                 shadow.moving |= report.shadow_animated;
                 Ok::<_, String>(shadow)
@@ -1230,6 +1248,44 @@ file = \"material.wgsl\"
         };
         assert!(!post_reads("return input.color;"));
         assert!(post_reads("return vec4<f32>(behind());"));
+    }
+
+    #[test]
+    fn shadow_transmission_follows_consumers_and_explicit_attachments() {
+        let reads = |body: &str, settings: Shadow| {
+            let manifest = "schema = 1\nid = \"t\"\nname = \"T\"\nversion = \"1\"\napi = \"0.2\"\n\
+                            [shadow]\n[[post]]\nfile = \"post.wgsl\"\n";
+            let shader = format!(
+                "fn behind() -> vec4<f32> {{ return textureLoad(shadow_color, vec2<i32>(0), 0); }}\n\
+                 fn post(input: PostInput) -> vec4<f32> {{ {body} }}"
+            );
+            let files = [(MANIFEST, manifest), ("post.wgsl", &shader)]
+                .map(|(name, text)| (name.to_owned(), text.as_bytes().to_vec()))
+                .into();
+            let report = check(&Pack::from_files(files).unwrap()).unwrap();
+            super::needs_transmission(&settings, &report.stages)
+        };
+        let solid = "return vec4<f32>(textureLoad(shadow_map, vec2<i32>(0), 0));";
+        assert!(!reads(solid, Shadow::default()));
+        assert!(reads("return behind();", Shadow::default()));
+        assert!(reads(
+            "return vec4<f32>(textureLoad(shadow_map_translucent, vec2<i32>(0), 0));",
+            Shadow::default()
+        ));
+        assert!(reads(
+            solid,
+            Shadow {
+                sprite: true,
+                ..Shadow::default()
+            }
+        ));
+        assert!(reads(
+            solid,
+            Shadow {
+                extra_outputs: 1,
+                ..Shadow::default()
+            }
+        ));
     }
 
     /// The block light colour grid is rebuilt and uploaded only for a pack that reads it:

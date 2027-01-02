@@ -3,14 +3,15 @@
 
 use super::server::{catching_fish, use_fishing_rod, water_height};
 use super::{
-    FishingHost, HOOK_PULL_EVENT, Hook, HookMotion, NpcHook, State, bite_impulse, hook_in,
-    lifting_surface, move_hook, pull_hooked, push_remote_hook, rebound, remove_remote_hook_from,
-    synchronized_random,
+    FishingHost, HOOK_PULL_EVENT, Hook, HookMotion, NpcHook, State, bite_impulse, enter_water,
+    hook_in, lifting_surface, move_hook, pull_hooked, push_remote_hook, rebound,
+    remove_remote_hook_from, synchronized_random,
 };
 use horizon_client::chunk::Chunk;
 use horizon_client::collisions::{PowderSnowSubject, SceneCollisions};
 use horizon_client::items::ItemStack;
 use horizon_client::lan::entity::States;
+use horizon_client::mobs::Who;
 use horizon_core::{
     geometry::{BlockHit, Vec3, traverse_blocks},
     position::BlockPos,
@@ -22,6 +23,8 @@ use std::sync::Arc;
 /// One tick of an NPC bobber: the movement of `FishingHook.tick` without the fishing.
 pub fn step_npc_hook<H: FishingHost + ?Sized>(h: &mut H, hook: &mut NpcHook, owner: Vec3) {
     let mut motion = hook.motion();
+    let thrower = Some(Who::Mob(hook.owner));
+    enter_water(h, &mut motion, &mut hook.random, thrower, false);
     hook.state = client_hook_step(
         h,
         hook.id,
@@ -209,11 +212,12 @@ pub fn tick_remote_hooks<H: FishingHost + ?Sized>(host: &mut H) {
         h.position = h.lerp.step(h.position);
         let before = h.position;
         let owner = host.player().map(|p| p.position);
+        let mut motion = h.motion();
+        enter_water(host, &mut motion, &mut h.random, None, false);
         if !super::in_gone_part(host, h.state, &mut h.dragon_part) {
-            let mut motion = h.motion();
             h.state = client_hook_step(host, h.id, owner, &mut motion, h.state, &mut h.random);
-            h.set_motion(motion);
         }
+        h.set_motion(motion);
         h.lerp.moved(h.position.subtract(before));
         host.hook_slot_mut().put_back(h);
     }
@@ -227,11 +231,12 @@ pub fn tick_remote_hooks<H: FishingHost + ?Sized>(host: &mut H) {
             .iter()
             .find(|m| m.id == h.owner)
             .map(|m| m.position);
+        let mut motion = h.motion();
+        enter_water(host, &mut motion, &mut h.random, None, false);
         if !super::in_gone_part(host, h.state, &mut h.dragon_part) {
-            let mut motion = h.motion();
             h.state = client_hook_step(host, h.id, owner, &mut motion, h.state, &mut h.random);
-            h.set_motion(motion);
         }
+        h.set_motion(motion);
         h.lerp.moved(h.position.subtract(before));
     }
     host.set_remote_hooks(hooks);

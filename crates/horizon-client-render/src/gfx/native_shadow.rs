@@ -566,6 +566,8 @@ pub struct NativeShadow {
     /// The translucent terrain's draws into the translucent map and the colour, instanced and
     /// flat.
     pub translucent: wgpu::RenderPipeline,
+    /// A stage consumes translucent depth or colour, or requests caster outputs.
+    pub(super) transmission: bool,
     pub flat_translucent: Option<wgpu::RenderPipeline>,
     /// The entities' draw, with the entities' group 0 (`ENTITY_ENTRIES`).
     pub entity: wgpu::RenderPipeline,
@@ -1037,6 +1039,7 @@ impl NativeShadow {
             displaced,
             moving: vertex.is_some(),
             entities: true,
+            transmission: true,
         })
     }
 }
@@ -1201,6 +1204,11 @@ impl super::native_pack::NativePack {
         drop(pass);
         if keep && let Some(terrain) = &map.terrain {
             ShadowMap::copy(encoder, &map.depth, terrain);
+        }
+        // The terrain cache and entity pass both need solid depth. Only
+        // consumers of transmission need the copy and the second pass.
+        if !shadow.transmission {
+            return;
         }
         let mut pass =
             map.begin_translucent(encoder, "Native shader pack translucent shadow", timing);

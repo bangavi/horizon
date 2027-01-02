@@ -259,3 +259,88 @@ fn a_cloud_gives_a_wither_only_its_instant_effects() {
         assert_eq!(got, [(0, 102.0), (0, 102.0)]);
     });
 }
+
+/// `AreaEffectCloud.serverTick` turns the villager inside the killing effect, so the effects
+/// after it stay on the old body: the zombie villager never has them, also when a mod only
+/// listens to the death. A canceled death or a lost coin on Normal leaves them on the villager.
+#[test]
+#[ignore = "daily"]
+fn a_zombies_cloud_gives_a_turned_villager_nothing_after_the_killing_effect() {
+    use horizon_client::mobs::Species;
+    const SPARED: i32 = 20;
+    struct Spare(u32);
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for Spare {
+        fn living_death(
+            &self,
+            _: &mut dyn mod_api::ServerHost,
+            event: &mut mod_api::LivingDeathEvent<'_>,
+        ) -> mod_api::Flow {
+            if event.entity == self.0 {
+                mod_api::Flow::Cancel
+            } else {
+                mod_api::Flow::Continue
+            }
+        }
+    }
+    with_game(|game| {
+        for command in [
+            "difficulty normal",
+            "time set 18000",
+            "summon zombie 2.5 100 2.5 {UUID:[I;0,33148,0,1],NoAI:1b,Silent:1b}",
+        ] {
+            assert!(game.run_command(command), "{command}");
+        }
+        // Half the villagers join before the cloud and half after it. The pig's turn, which
+        // comes last, gives the dose inside the mob loop.
+        let villagers = |game: &mut Game<'_>, numbers: std::ops::RangeInclusive<i32>| {
+            for n in numbers {
+                let command = format!(
+                    "summon villager 8.5 100 8.5 {{UUID:[I;0,33148,0,{n}],NoAI:1b,Silent:1b,\
+                     active_effects:[{{id:\"minecraft:speed\",duration:1000}}]}}"
+                );
+                assert!(game.run_command(&command), "{command}");
+            }
+        };
+        villagers(game, 2..=10);
+        assert!(game.run_command(
+            "summon area_effect_cloud 8.5 100 8.5 {Radius:4f,WaitTime:0,Duration:200,\
+             Owner:[I;0,33148,0,1],potion_contents:{custom_effects:[\
+             {id:\"minecraft:instant_damage\",amplifier:5},\
+             {id:\"minecraft:levitation\",duration:1000}]}}"
+        ));
+        villagers(game, 11..=SPARED);
+        assert!(game.run_command("summon pig 2.5 100 13.5 {NoAI:1b,Silent:1b}"));
+        let spared = (game.mobs.iter())
+            .find(|m| game.persist.uuid_of(m.id) == Some([0, 33148, 0, SPARED]))
+            .unwrap()
+            .id;
+        let mods = vec![mod_api::ModEntry::new(
+            "spare",
+            Box::new(Spare(spared)) as Box<dyn mod_api::Hooks>,
+        )]
+        .into();
+        mod_platform::testing::with_mods(mods, || {
+            for _ in 0..6 {
+                game.tick_world(true).unwrap();
+            }
+        });
+        let with = |species: Species, effect: &str| {
+            let bodies = (game.mobs.iter()).filter(|m| m.species() == species && !m.removed);
+            bodies.fold((0, 0), |(all, have), m| {
+                (all + 1, have + usize::from(m.has_effect(effect)))
+            })
+        };
+        let (turned, late) = with(Species::ZombieVillager, "minecraft:levitation");
+        let (corpses, kept) = with(Species::Villager, "minecraft:levitation");
+        assert!(
+            turned > 0 && corpses > 1,
+            "{turned} turned, {corpses} did not"
+        );
+        assert_eq!(late, 0, "the effect after the killing one");
+        assert_eq!(with(Species::ZombieVillager, "minecraft:speed").1, turned);
+        assert_eq!(kept, corpses);
+        let spared = game.mobs.iter().find(|m| m.id == spared).unwrap();
+        assert!(spared.death_canceled && spared.has_effect("minecraft:levitation"));
+    });
+}

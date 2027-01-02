@@ -248,6 +248,44 @@ fn a_guests_harming_cloud_credits_the_kill() {
     assert_eq!(score(&game, KILLER, "pvp"), Some(1));
 }
 
+/// `LivingEntity.die` credits `lastHurtByPlayer` whoever runs the command: a villager that the
+/// host hit, then a zombie kills through a guest's `/damage`, is still the host's kill.
+#[test]
+#[ignore = "daily"]
+fn a_guests_command_leaves_the_host_the_credit_of_a_turned_villager() {
+    use horizon_client::mobs::Species;
+    let mut resources = None;
+    let mut game = game(&mut resources);
+    game.level.ensure_player_uuid();
+    for command in [
+        "difficulty hard",
+        "summon villager 10.5 100 9.5 {NoAI:1b}",
+        "summon zombie 12.5 100 9.5 {NoAI:1b}",
+        "damage @e[type=villager,limit=1] 1 minecraft:player_attack by @s",
+    ] {
+        assert!(game.run_command(command), "{command}");
+    }
+    let villager = (game.mobs.iter())
+        .find(|m| m.species() == Species::Villager)
+        .unwrap()
+        .id;
+    (game.lan.as_mut().unwrap().hub)
+        .update_guest(CONN, |g| g.permission = 2)
+        .unwrap();
+    game.as_guest(CONN, |g| {
+        assert!(g.run_command(
+            "damage @e[type=villager,limit=1] 1000 minecraft:mob_attack by @e[type=zombie,limit=1]"
+        ));
+    })
+    .unwrap();
+    game.mob_dies_now(villager);
+    assert_eq!(game.stats.get("custom", "minecraft:mob_kills"), 1);
+    assert!(
+        (game.mobs.iter()).any(|m| m.species() == Species::ZombieVillager && !m.removed),
+        "the villager turned"
+    );
+}
+
 /// `LivingEntity.createWitherRose`: a player a wither kills leaves a rose where
 /// they died, and a mob's kill credits no score.
 #[test]

@@ -399,6 +399,11 @@ pub struct Mob {
     /// place `PLAYER_HURT_ENTITY` may fire for a player's hit.
     pub hurt_tail_ran: bool,
     pub last_damage: Option<(Damage, i64)>,
+    /// The causing entity of the hit that killed it. Health that a mod or a command sets
+    /// to 0 leaves it empty.
+    pub slain_by: Option<Who>,
+    /// The body right after that hit, kept when a cloud's later effects land on it.
+    pub slain_body: Option<Box<Mob>>,
     pub accepted_hit: Option<std::sync::Arc<crate::health::AcceptedHit>>,
     pub death_canceled: bool,
     /// `DamageSource.getDirectEntity` of `last_damage` when [`Damage`] cannot name it (a
@@ -1031,6 +1036,8 @@ impl Mob {
             dealt_resisted: 0,
             hurt_tail_ran: false,
             last_damage: None,
+            slain_by: None,
+            slain_body: None,
             accepted_hit: None,
             death_canceled: false,
             last_direct: None,

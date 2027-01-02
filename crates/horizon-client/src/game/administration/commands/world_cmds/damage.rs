@@ -412,6 +412,10 @@ impl Game<'_> {
                     hurt
                 };
                 self.command_damage_by_shulker_bullet = previous_bullet_damage;
+                // The death reads the direct entity recorded above.
+                if hurt {
+                    self.settle_zombie_kill(id);
+                }
                 hurt
             }
             Target::Item(id) => self.hurt_item_entity(id, amount, ty, by, cause.or(by), from),

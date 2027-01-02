@@ -2,7 +2,7 @@
 //! hook ticking, entity hooking/deflection, and catch retrieval.
 
 use super::{
-    EntityCollision, FishingHost, Hook, HookMedium, SIZE, State, entity_hit_margin,
+    EntityCollision, FishingHost, Hook, HookMedium, SIZE, State, enter_water, entity_hit_margin,
     first_entity_hit, hook_block_hit, hook_border_stop, lifting_surface, lure_wait,
     minecart_hook_targets, move_hook, pull_hooked, pull_item, rebound, synchronized_random,
 };
@@ -496,14 +496,11 @@ pub fn catching_fish<H: FishingHost + ?Sized>(host: &mut H, h: &mut Hook, b: [i3
     }
 }
 
-/// `catchingFish`'s check below a fish: the block under it is water.
+/// `catchingFish`'s check below a fish: the block under it holds water
+/// (`FluidState.is(Fluids.WATER)`), also a waterlogged block or a bubble column.
 pub fn water_block<H: FishingHost + ?Sized>(h: &H, fish: [f64; 3]) -> bool {
-    let state = h.world().block(
-        fish[0].floor() as i32,
-        (fish[1] - 1.0).floor() as i32,
-        fish[2].floor() as i32,
-    );
-    &*h.facts().get(state).name == "minecraft:water"
+    let [x, y, z] = [fish[0], fish[1] - 1.0, fish[2]].map(|v| v.floor() as i32);
+    water_height(h, x, y, z).is_some()
 }
 
 pub fn fishing_owner<H: FishingHost + ?Sized>(h: &H, hook: &Hook) -> Option<Vec3> {
@@ -516,6 +513,15 @@ pub fn fishing_owner<H: FishingHost + ?Sized>(h: &H, hook: &Hook) -> Option<Vec3
 
 pub fn tick_fishing_extracted<H: FishingHost + ?Sized>(host: &mut H, mut h: Hook) -> Option<Hook> {
     h.needs_sync = false;
+    let mut motion = h.motion();
+    enter_water(
+        host,
+        &mut motion,
+        &mut h.random,
+        Some(Who::Player),
+        h.base.silent,
+    );
+    h.set_motion(motion);
     let owner = fishing_owner(host, &h)?;
     if !holds_rod(host) {
         return None;

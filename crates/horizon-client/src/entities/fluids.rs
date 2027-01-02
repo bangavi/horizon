@@ -139,6 +139,31 @@ pub fn update_entity_fluids_with_budget(
     let _ = interaction.apply_currents_to(&mut scene);
     (water_height, lava_height, eye_in_water)
 }
+/// The water an entity is in, by the block that `EntityFluidInteraction.getFluidPos` gives. Its
+/// current does not push here.
+pub fn entity_water_pos(
+    bounds: Aabb,
+    position: Vec3,
+    world: &World,
+    fluids: &FluidResources,
+    context: &LoopContext,
+) -> Option<BlockPos> {
+    let mut interaction = EntityFluidInteraction::default();
+    let mut still = Vec3::ZERO;
+    let mut scene = EntityFluidWorld {
+        bounds,
+        position,
+        eye_y: position.y,
+        velocity: &mut still,
+        world,
+        fluids,
+        context,
+    };
+    interaction.update(&mut scene, true, 4096).ok()?;
+    interaction
+        .fluid_pos()
+        .filter(|_| interaction.is_in_fluid(&scene, WATER))
+}
 /// [`update_entity_fluids`] for water alone (`updateInWaterStateAndDoWaterCurrentPushing`):
 /// the water height, and the water's current added to `velocity`. The shared scan reads
 /// every fluid's state, height and flow, but only water's current pushes.

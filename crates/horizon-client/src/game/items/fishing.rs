@@ -3,7 +3,7 @@ use super::{Game, creatures::ProjectileHitter, lan_mobs::guest_bounds, view_vect
 use horizon_client::advancements::EntityView;
 use horizon_client::blocks::BlockFacts;
 use horizon_client::chunk::Chunk;
-use horizon_client::entities::{ArmorStand, ItemEntity};
+use horizon_client::entities::{ArmorStand, ItemEntity, ItemSplash};
 use horizon_client::items::{ItemStack, Items};
 use horizon_client::lan::entity::States;
 use horizon_client::mobs::{Mob, Who};
@@ -500,6 +500,21 @@ impl FishingHost for Game<'_> {
     }
     fn bubble_column_particles(&mut self, top: BlockPos) {
         self.bubble_column_particles(top);
+    }
+    fn hook_water(&self, position: Vec3) -> Option<BlockPos> {
+        horizon_client::entities::entity_water_pos(
+            gp::bounds(position),
+            position,
+            &self.world,
+            &self.res.motion().fluids,
+            &self.loop_context,
+        )
+    }
+    fn hook_splash(&mut self, splash: ItemSplash) {
+        self.apply_item_splash(splash);
+    }
+    fn hook_splash_event(&mut self, owner: Option<Who>, at: [f64; 3]) {
+        self.projectile_own_event("minecraft:splash", owner, self.lan_acting, at, None);
     }
     fn hook_fall_after_move(
         &self,

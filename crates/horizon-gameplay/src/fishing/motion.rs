@@ -1,17 +1,19 @@
 //! A bobber's `Entity.move` and `applyEffectsFromBlocks` in `FishingHook.tick`, which the server
 //! and its clients both run.
-use super::{FishingHost, NpcHook, RemoteHook, SIZE, bounds};
+use super::{FishingHost, NpcHook, RemoteHook, SIZE, bounds, water_height};
 use horizon_client::{
     collisions::{PowderSnowSubject, SceneCollisions},
     entities::{
+        ItemSplash,
         body_blocks::{BodyOnBlocks, BounceRules},
-        check_body_support, move_applies,
+        check_body_support, move_applies, water_splash_effect,
     },
     falling_block::{enters_powder_snow, inside_blocks},
+    mobs::Who,
     motion::{block_speed_factor_at, bubble_column_at},
     projectiles::{honey_slide, projectile_bubble_push, stuck_speed_of},
 };
-use horizon_core::{geometry::Vec3, position::BlockPos};
+use horizon_core::{geometry::Vec3, position::BlockPos, random::EntityRandom};
 use horizon_world::{
     entity_move::{MovementRecord, MoverType, horizontal_axis_blocked, scale_by_block_speed},
     ground_support::GroundState,
@@ -28,6 +30,8 @@ pub struct HookMotion {
     pub stuck: Vec3,
     /// `Entity.fallDistance`, which only the server counts.
     pub fall_distance: f64,
+    /// Whether the last tick began in water. None before the first tick, which never splashes.
+    pub was_in_water: Option<bool>,
 }
 
 /// A hook that keeps the fields of a [`HookMotion`] as its own.
@@ -41,6 +45,7 @@ macro_rules! keeps_motion {
                     on_ground: self.on_ground,
                     stuck: self.stuck,
                     fall_distance: self.fall_distance,
+                    was_in_water: self.was_in_water,
                 }
             }
             pub fn set_motion(&mut self, motion: HookMotion) {
@@ -49,11 +54,52 @@ macro_rules! keeps_motion {
                 self.on_ground = motion.on_ground;
                 self.stuck = motion.stuck;
                 self.fall_distance = motion.fall_distance;
+                self.was_in_water = motion.was_in_water;
             }
         }
     )*};
 }
 keeps_motion!(super::Hook, RemoteHook, NpcHook);
+
+/// `Entity.updateFluidInteraction` of a bobber, without the currents: it splashes when it enters
+/// water (`Entity.doWaterSplashEffect`).
+pub fn enter_water<H: FishingHost + ?Sized>(
+    h: &mut H,
+    m: &mut HookMotion,
+    random: &mut EntityRandom,
+    owner: Option<Who>,
+    silent: bool,
+) {
+    let water = h.hook_water(m.position);
+    let was = m.was_in_water.replace(water.is_some());
+    let Some(p) = water.filter(|_| was == Some(false)) else {
+        return;
+    };
+    let height = water_height(h, p.x, p.y, p.z).map_or(0.0, |w| w.0);
+    let surface = f64::from(p.y as f32 + height);
+    water_splash_effect(
+        m.position,
+        m.velocity,
+        SIZE as f32,
+        random,
+        &mut |splash| match splash {
+            ItemSplash::Sound { .. } if silent => {}
+            ItemSplash::Particle {
+                bubble,
+                at: [x, _, z],
+                velocity,
+            } => h.hook_splash(ItemSplash::Particle {
+                bubble,
+                at: [x, surface, z],
+                velocity,
+            }),
+            sound => h.hook_splash(sound),
+        },
+    );
+    if !h.is_remote() {
+        h.hook_splash_event(owner, [m.position.x, m.position.y, m.position.z]);
+    }
+}
 
 /// `FishingHook.tick` from its `move` on, for hook `id`. `flying`: it has not met water yet, so
 /// the ground or a wall stops it.

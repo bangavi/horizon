@@ -16,6 +16,7 @@ use super::super::dragon::Breath;
 use super::{Victim, mob_can_be_affected, mob_effect_id};
 use crate::game::Game;
 use crate::game::combat::PlayerCredit;
+use crate::game::zombie_villagers::zombie_may_turn;
 use horizon_client::health::{Attack, DamageLevel};
 use horizon_client::join_seq::{JoinList, JoinSeq, ResidentList, RestoreOrder};
 use horizon_client::lan::playerdata::ints_uuid;
@@ -333,6 +334,14 @@ impl Game<'_> {
                     let causing = crate::game::entity::player_body_of!(self, attack.attacker);
                     let level = &mut level.reborrow().attacked_by(&attack).with_causing(causing);
                     for effect in &effects {
+                        // This death is settled after the loop. If the villager turns then, what
+                        // follows the killing effect must not reach the zombie villager.
+                        if mobs[j].slain_body.is_none()
+                            && zombie_may_turn(mobs, &mobs[j], self.world.health_rules.difficulty)
+                        {
+                            let body = Box::new(mobs[j].clone());
+                            mobs[j].slain_body = Some(body);
+                        }
                         let m = &mut mobs[j];
                         let (hurt, told) = affect_mob(
                             m,

@@ -140,7 +140,11 @@ fn selectors_teleport_rotate_and_kill_the_named_declared_rows() {
         assert_eq!(command(game, "kill @e[type=mymod:ghost]"), 1);
         assert_eq!(ghost.position(game), None);
         let messages = game.chat_capture.take().unwrap();
-        let clank = Text::literal("Clank").component();
+        // `Entity.getDisplayName`: the hover shows the entity, a shift-click inserts its UUID.
+        let uuid = horizon_client::save::uuid_text(clank.uuid);
+        let clank = serde_json::json!({"text": "Clank", "insertion": uuid,
+            "hover_event": {"action": "show_entity", "id": "mymod:robot", "uuid": uuid,
+                "name": {"text": "Clank"}}});
         assert_eq!(messages[0].component()["with"][0], clank);
         assert_eq!(messages[1].component()["with"][0], clank);
         assert_eq!(messages[2].component()["with"][1], clank);

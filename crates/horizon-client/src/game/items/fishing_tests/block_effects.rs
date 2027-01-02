@@ -109,3 +109,40 @@ fn a_cancelled_move_keeps_a_held_bobbers_speed() {
     assert_eq!((motion.position, motion.stuck), (held.position, held.stuck));
     assert!((motion.velocity.x - 0.092).abs() < 1.0e-9, "{motion:?}");
 }
+
+/// `Entity.doWaterSplashEffect` on the watching client: another player's bobber that flies into water
+/// draws its bubbles and splashes at the surface, once.
+#[test]
+#[ignore = "daily"]
+fn a_clients_bobber_splashes_as_it_enters_water() {
+    use horizon_protocol::connection::Pipe;
+    crate::game::native_entity_refs::tests::with_client_game(|game| {
+        let (client, _server) = Pipe::pair();
+        game.connect_local(client, "bobber-splash").unwrap();
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+        let water = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:water")
+            .unwrap();
+        game.world.set(2, 64, 2, water).unwrap();
+        let down = Vec3::new(0.0, -0.3, 0.0);
+        game.spawn_remote_hook(90, [0, 0, 0, 90], Vec3::new(2.5, 65.0, 2.5), down, 40);
+        game.particles.requested = Some(Vec::new());
+        let drawn = |game: &mut Game<'_>| {
+            game.tick_remote_hooks();
+            std::mem::take(game.particles.requested.as_mut().unwrap())
+        };
+        assert!(drawn(game).is_empty(), "still in the air");
+        let splash = drawn(game);
+        // Six of each for a bobber 0.25 wide: `i < 1 + width * 20`.
+        assert_eq!(splash.len(), 12);
+        for (_, at, _) in &splash {
+            assert!((at[1] - (64.0 + 8.0 / 9.0)).abs() < 1.0e-5);
+        }
+        assert!(drawn(game).is_empty(), "it is in the water already");
+    });
+}

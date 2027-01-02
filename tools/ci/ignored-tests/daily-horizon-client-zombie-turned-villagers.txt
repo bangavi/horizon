@@ -1,0 +1,4 @@
+horizon-client game::creatures::conversion_identity::tests::mods_hear_the_death_of_a_villager_that_a_zombie_turns lib daily resources
+horizon-client game::creatures::projectile_nbt_predicate_tests::a_villager_turned_by_damage_by_an_arrow_has_an_arrow_direct_entity lib daily resources
+horizon-client game::player_kill_credit_tests::a_guests_command_leaves_the_host_the_credit_of_a_turned_villager lib daily resources
+horizon-client game::potions::cloud_dose_order_tests::a_zombies_cloud_gives_a_turned_villager_nothing_after_the_killing_effect lib daily resources
