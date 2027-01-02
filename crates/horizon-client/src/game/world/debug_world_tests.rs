@@ -75,7 +75,9 @@ fn a_debug_worlds_mobs_are_placed_once_and_saved() {
             assert!(game.load_full_chunk("minecraft:overworld", (-5, -2)));
             game.spawn_loaded_entities();
             let mut mobs: Vec<_> = (game.mobs.iter())
-                .filter(|m| m.position.x < -64.0 && m.position.z < -16.0)
+                .filter(|m| {
+                    (-80.0..-64.0).contains(&m.position.x) && (-32.0..-16.0).contains(&m.position.z)
+                })
                 .map(|m| {
                     assert!(m.no_ai && m.invulnerable_flag);
                     let at = [m.position.x, m.position.y, m.position.z].map(|v| v as i32);
