@@ -41,7 +41,7 @@ def script(server):
              'game mode': server.data(PLAYER, 'playerGameType'),
              'the player at the spawn': server.passes(f'positioned 0 80 0 if entity @a[name={PLAYER},distance=..16]')}
     for rule in RULES:
-        found[f'rule {rule}'] = ask(server, f'gamerule minecraft:{rule}', r'is currently set to: (\w+)')
+        found[f'rule {rule}'] = ask(server, f'gamerule minecraft:{rule}', r'is currently set to:? (\w+)')
     server.run('forceload add -112 -112 -1 -1', 'forceload add 0 0 15 15', 'forceload add 0 320 7 368',
                'forceload add 320 0 368 7')
     until_loaded(server, (-112, -112), (-1, -1), (-56, -56), (3, 3), (1, 320), (1, 368), (320, 1), (368, 1))
