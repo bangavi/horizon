@@ -143,8 +143,7 @@ impl Game<'_> {
         }
         // The eye's box lifts the bounds over the whole frame.
         if name == "minecraft:end_portal_frame" {
-            return PlacementWorld(self)
-                .outline_bounds(pos)
+            return horizon_client::cushion::World::outline_bounds(&PlacementWorld(self), pos)
                 .is_some_and(|bounds| bounds.intersects(near_plane));
         }
         self.state_suffocating(state)
