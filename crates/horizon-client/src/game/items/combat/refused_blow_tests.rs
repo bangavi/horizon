@@ -53,18 +53,23 @@ fn a_hoglin_throws_only_a_target_it_hurt() {
 }
 
 /// Vanilla throws inside the attacker's tick, so a pig that ticks after the zoglin rises in the
-/// tick the blow lands, and one the blow cannot hurt never does.
+/// tick the blow lands, and one whose hurt cooldown refuses the blow never does.
 #[test]
 #[ignore = "daily"]
 fn a_throw_moves_its_target_in_the_tick_of_the_blow() {
     for refused in [false, true] {
         crate::game::native_entity_refs::tests::with_game(|game| {
             game.world.health_rules.difficulty = Difficulty::Normal;
+            game.build_registries();
+            game.set_allow_commands(true);
             for (x, z) in (-1..=1).flat_map(|x| (-1..=1).map(move |z| (x, z))) {
                 let mut chunk = horizon_client::chunk::Chunk::empty(x, z);
                 chunk.lit = true;
                 game.world.chunks.insert((x, z), std::sync::Arc::new(chunk));
+                let at = horizon_core::position::ChunkPos::new(x, z);
+                game.block_ticks.add_empty_chunk(at).unwrap();
             }
+            assert!(game.run_command("forceload add -16 -16 31 31"));
             let stone = (game.pack.assets.registry)
                 .default_state("minecraft:stone")
                 .unwrap();
@@ -75,7 +80,6 @@ fn a_throw_moves_its_target_in_the_tick_of_the_blow() {
             for (id, kind, z) in [(41, "minecraft:zoglin", 2.0), (42, "minecraft:pig", 0.5)] {
                 spawn(game, id, kind, Vec3::new(0.5, 64.0, z));
                 let m = game.mobs.iter_mut().find(|m| m.id == id).unwrap();
-                m.invulnerable_flag = refused;
                 horizon_client::mobs::ai::register(m);
             }
             let pig = |game: &Game<'_>| {
@@ -86,6 +90,10 @@ fn a_throw_moves_its_target_in_the_tick_of_the_blow() {
             let mut struck = false;
             for _ in 0..200 {
                 let (before, health) = pig(game);
+                if refused {
+                    let pig = game.mobs.iter_mut().find(|m| m.id == 42).unwrap();
+                    (pig.invulnerable, pig.last_hurt) = (20, 100.0);
+                }
                 game.tick_mobs().unwrap();
                 let (after, left) = pig(game);
                 if refused {
@@ -102,7 +110,7 @@ fn a_throw_moves_its_target_in_the_tick_of_the_blow() {
                     break;
                 }
             }
-            assert!(struck, "the zoglin never attacked");
+            assert!(struck, "the zoglin never attacked, refused: {refused}");
         });
     }
 }
