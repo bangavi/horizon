@@ -38,11 +38,12 @@ def wear(server, found):
                    f'id:"minecraft:{item}",count:1,components:{{{components}}}}}}}}}')
         server.ticks(2)
         server.run(f'damage {tag} {amount} minecraft:{source}')
+        # At once: it shows for ten ticks.
+        found[f'{name}: the animal is hurt'] = server.passes(f'unless entity @e[tag=worn{i},nbt={{HurtTime:0s}}]')
         server.ticks(2)
         found[f'{name}: worn'] = server.passes(f'if items entity {tag} armor.body *')
         found[f'{name}: damage'] = next((n for n in range(10) if server.passes(
             f'if items entity {tag} armor.body *[minecraft:damage={n}]')), None)
-        found[f'{name}: the animal is hurt'] = server.passes(f'unless entity @e[tag=worn{i},nbt={{HurtTime:0s}}]')
 
 
 def spawn(server, found):

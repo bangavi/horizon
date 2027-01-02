@@ -67,6 +67,12 @@ fn a_thorns_hit_wears_the_body_piece_it_does_not_absorb() {
         None,
         "the armour took it, so hurtArmor is not asked"
     );
+
+    // Its armour points and Resistance save the health alone (`LivingEntity.actuallyHurt`).
+    let mut m = wolf();
+    m.add_effect("minecraft:resistance", 200, 1);
+    assert!(m.damage(level, 24.0, Damage::of(DamageKind::MobAttack)));
+    assert_eq!(m.extra.body_damage(), 24, "ceil(24), nothing off");
 }
 
 /// `ItemStack.isDamageableItem`, `getMaxDamage` and `Equippable.damageOnHurt` are the worn

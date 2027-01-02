@@ -323,7 +323,8 @@ impl Mob {
         }
         let mut through = 0.0;
         if absorbed {
-            wolf::hurt_armor(self, level, dealt);
+            // The whole hit: what armour and effects save is `LivingEntity.actuallyHurt`'s.
+            wolf::hurt_armor(self, level, entered);
         } else {
             through = self.soak_hit(dealt, &source, &container);
             container.record_reduction(Reduction::Absorption, dealt - through);
