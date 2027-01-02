@@ -593,11 +593,14 @@ impl Launcher {
                     .items_center()
                     .gap(px(10.))
                     .cursor_pointer()
-                    .child(switch(
-                        SharedString::from(format!("launch-switch-{label}-s")),
-                        on,
-                        &t,
-                    ))
+                    .child(
+                        switch(
+                            SharedString::from(format!("launch-switch-{label}-s")),
+                            on,
+                            &t,
+                        )
+                        .a11y_name(tr(label)),
+                    )
                     .child(text(theme::LABEL).text_color(t.ink_soft).child(tr(label)))
                     .child(text(theme::CAPTION).text_color(t.muted).child(tr(about)))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {

@@ -38,9 +38,9 @@ other player-facing string.
 - Top-bar and pill tabs, including the open one (`aria_selected`).
 - Segmented controls, as a set of `RadioButton`s, including the difficulty
   strip in the server dialog and the edition switch on the top bar.
-- On/off switches (`aria_toggled`), including the ones drawn inside a setting row.
-  Their name is the row's label, which call sites still have to pass with
-  `a11y_name`; only some do.
+- On/off switches (`aria_toggled`) in every page and dialog, including the ones
+  drawn inside a setting row. Each switch is named by its row's label through
+  `a11y_name`, and the name goes through `tr()`.
 - Icon buttons in the launcher's chrome and pages, including the Linux and
   Windows window controls, Home's Play menu and folder buttons, the top-bar
   search, sign-in, sponsor and account controls, the rail's buttons and More

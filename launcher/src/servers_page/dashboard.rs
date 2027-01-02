@@ -1,4 +1,5 @@
 use super::*;
+use crate::a11y::A11yName;
 
 impl Launcher {
     // ----- The page -------------------------------------------------------------------------
@@ -800,12 +801,12 @@ impl Launcher {
             .servers
             .shown_bool("server", "whitelist")
             .unwrap_or(true);
-        let toggle = switch("friends-only", friends_only, &t).on_click(cx.listener(
-            move |this, _: &ClickEvent, _, cx| {
+        let toggle = switch("friends-only", friends_only, &t)
+            .a11y_name(tr("Friends only"))
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 this.set_setting("server.whitelist", (!friends_only).to_string());
                 cx.notify();
-            },
-        ));
+            }));
         let add = div()
             .flex()
             .items_center()
