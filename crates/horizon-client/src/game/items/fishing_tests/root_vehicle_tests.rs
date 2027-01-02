@@ -264,6 +264,8 @@ fn a_flying_hook_skips_non_mob_passengers_of_the_anglers_root_vehicle() {
 fn a_flying_hook_catches_an_item_frame_and_a_falling_block() {
     mod_platform::testing::with_mods(Default::default(), || {
         crate::game::native_entity_refs::tests::with_game(|game| {
+            game.build_registries();
+            game.set_allow_commands(true);
             game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 64.0, 0.5)).unwrap());
             let rod = ItemStack::new("minecraft:fishing_rod", 1);
             game.offhand = Some(rod.clone());

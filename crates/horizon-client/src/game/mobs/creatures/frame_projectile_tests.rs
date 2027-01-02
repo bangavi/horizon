@@ -337,7 +337,13 @@ fn a_snowball_thrown_down_spares_only_the_throwers_own_cushion() {
         for _ in 0..10 {
             game.tick_projectiles().unwrap();
         }
-        assert!(game.creatures.projectiles.is_empty(), "it broke");
+        let flying: Vec<_> = (game.creatures.projectiles.iter())
+            .map(|p| (p.position, p.velocity))
+            .collect();
+        assert!(
+            flying.is_empty(),
+            "mob {by_mob}, seated {seated}: {flying:?}"
+        );
         game.cushions.len()
     };
     for by_mob in [false, true] {
