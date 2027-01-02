@@ -550,9 +550,11 @@ impl Game<'_> {
         {
             return Ok(true);
         }
-        // BrushItem.useOn: brushing starts on the block aimed at (CONSUME).
+        // BrushItem.useOn: brushing starts on the block aimed at (CONSUME), and
+        // ItemStack.useOn counts it.
         if block_hit.is_some() && &*stack.item == "minecraft:brush" {
             self.start_using_item();
+            self.award_stat("used", &stack.item, 1);
             return Ok(true);
         }
         if !on_block

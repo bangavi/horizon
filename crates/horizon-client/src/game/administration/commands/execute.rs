@@ -3,14 +3,37 @@
 //! reporting each result to the `store` callbacks of its source.
 use super::{Arg, Context, Dim, Game, R, Target, data::DataRef, err, wrap_degrees};
 use horizon_client::{
+    chunk::Chunk,
     command::CommandError,
     nbt_path::{NbtPath, PathError},
     text::Text,
 };
-use horizon_core::geometry::trig;
 use horizon_core::nbt::Tag;
+use horizon_core::{biome::BiomeZoom, geometry::trig, position::BlockPos};
 use horizon_world::{heightmap::HeightmapType, worldgen::terrain::TerrainBlockStates};
 use std::cell::OnceCell;
+
+/// Shared by command predicates and fill planning. Clamp the winning cell to the
+/// dimension even when the loaded column has extra sections above or below it.
+pub(super) fn zoomed_quart_biome<'a>(
+    zoom: BiomeZoom,
+    y_bounds: (i32, i32),
+    chunk: &Chunk,
+    get_chunk: impl Fn((i32, i32)) -> Option<&'a Chunk>,
+    at: [i32; 3],
+) -> Option<u16> {
+    let pos = BlockPos::new(at[0], at[1], at[2]);
+    let (min_y, max_y) = y_bounds;
+    if BiomeZoom::stays_in_column(pos)
+        && let Some(biome) = chunk.uniform_zoomed_biome_y(at[1], min_y, max_y)
+    {
+        return Some(biome);
+    }
+    let [qx, qy, qz] = zoom.quart_at_block(pos);
+    let qy = qy.clamp(min_y >> 2, max_y >> 2);
+    let neighbor = get_chunk((qx >> 2, qz >> 2))?;
+    Some(neighbor.biome(qx << 2, qy << 2, qz << 2))
+}
 
 /// One if/unless step shared by its sources. Resolve the path only after
 /// reading the source data, and never reuse a source's match count.
@@ -1939,23 +1962,18 @@ impl Game<'_> {
     /// around the block. None where the needed chunk isn't loaded.
     pub(in crate::game) fn zoomed_biome_id(&self, p: [i32; 3]) -> Option<u16> {
         let [x, y, z] = p;
+        let bounds = (self.world.shape.min_y, self.world.shape.max_y() - 1);
         let chunk = self.world.chunks.get(&(x >> 4, z >> 4))?;
+        let y = y.clamp(bounds.0, bounds.1);
         if chunk.block_biomes_at_y(y) {
             return Some(chunk.biome(x, y, z));
         }
-        let at = horizon_core::position::BlockPos::new(x, y, z);
-        if horizon_core::biome::BiomeZoom::stays_in_column(at) {
-            let max_y = chunk.min_y() + chunk.sections.len() as i32 * 16 - 1;
-            if let Some(biome) = chunk.uniform_zoomed_biome_y(y, chunk.min_y(), max_y) {
-                return Some(biome);
-            }
-        }
-        let [qx, qy, qz] = self.streaming.biome_zoom.quart_at_block(at).map(|q| q << 2);
-        Some(
-            self.world
-                .chunks
-                .get(&(qx >> 4, qz >> 4))?
-                .biome(qx, qy, qz),
+        zoomed_quart_biome(
+            self.streaming.biome_zoom,
+            bounds,
+            chunk,
+            |key| self.world.chunks.get(&key).map(std::sync::Arc::as_ref),
+            p,
         )
     }
     /// The biome name at a block position, as `LevelReader.getBiome` zooms it.

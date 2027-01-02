@@ -2,6 +2,7 @@
 //! components (`ComponentSerialization`, `DataComponents`), so resource pack
 //! `items/*.json` component cases compare with `ComponentContents` parity.
 use crate::json::identifier;
+use horizon_core::nbt::Tag;
 use serde_json::{Map, Value};
 
 /// `TextColor.parseColor` for `#...`: `Integer.parseInt(rest, 16)` (so a sign
@@ -47,6 +48,56 @@ pub fn canonical_style(style: &Value) -> Value {
 pub fn canonical_component(c: &Value) -> Value {
     let (node, extra) = decompose(c);
     finish(node, extra)
+}
+
+/// Data inside a text that is no text: the payload of a custom click, and the components of a
+/// shown item that hold any NBT.
+const OPAQUE: [&str; 5] = [
+    "payload",
+    "custom_data",
+    "entity_data",
+    "block_entity_data",
+    "bucket_entity_data",
+];
+
+/// `HoverEvent.ShowEntity` writes its UUID with `UUIDUtil.CODEC`: an int array.
+pub fn entity_uuids(tag: &mut Tag) {
+    match tag {
+        Tag::Compound(c) => {
+            let show_entity = matches!(c.get(&"action".into()), Some(Tag::String(a)) if a.to_string_lossy() == "show_entity");
+            for (k, v) in c.iter_mut() {
+                let key = k.to_string_lossy();
+                if OPAQUE.contains(&key.trim_start_matches("minecraft:")) {
+                    continue;
+                }
+                if show_entity && key == "uuid" {
+                    let ints = match v {
+                        Tag::List(l) => l
+                            .iter()
+                            .map(|t| match t {
+                                Tag::Int(i) => Some(*i),
+                                // Read from JSON, which has no number types.
+                                Tag::Short(i) => Some((*i).into()),
+                                Tag::Byte(i) => Some((*i).into()),
+                                _ => None,
+                            })
+                            .collect::<Option<Vec<i32>>>(),
+                        Tag::String(s) => {
+                            horizon_core::text::uuid_from_text(&s.to_string_lossy()).map(Vec::from)
+                        }
+                        _ => None,
+                    };
+                    if let Some(ints) = ints.filter(|i| i.len() == 4) {
+                        *v = Tag::IntArray(ints);
+                    }
+                } else {
+                    entity_uuids(v);
+                }
+            }
+        }
+        Tag::List(l) => l.iter_mut().for_each(entity_uuids),
+        _ => {}
+    }
 }
 
 /// A component's own fields (content and style) and its siblings.
@@ -106,10 +157,13 @@ fn decompose(c: &Value) -> (Map<String, Value>, Vec<Value>) {
                     }
                     "hover_event" => {
                         let mut h = v.clone();
-                        if let Some(value) = h.get("value").cloned()
-                            && h.get("action").and_then(Value::as_str) == Some("show_text")
-                        {
-                            h["value"] = canonical_component(&value);
+                        let text = match h.get("action").and_then(Value::as_str) {
+                            Some("show_text") => "value",
+                            Some("show_entity") => "name",
+                            _ => "",
+                        };
+                        if let Some(value) = h.get(text).cloned() {
+                            h[text] = canonical_component(&value);
                         }
                         node.insert(k.clone(), h);
                     }
@@ -686,6 +740,29 @@ fn canonical_jukebox_playable(value: Value) -> Value {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_shown_entitys_uuid_becomes_ints_and_custom_data_stays() {
+        let id = "00000000-0000-0001-0000-000000000002";
+        let shown = |uuid| {
+            Tag::compound([
+                ("action", Tag::String("show_entity".into())),
+                ("uuid", uuid),
+            ])
+        };
+        let text = |uuid| {
+            Tag::compound([
+                ("hover_event", shown(uuid)),
+                (
+                    "components",
+                    Tag::compound([("minecraft:custom_data", shown(Tag::String(id.into())))]),
+                ),
+            ])
+        };
+        let mut tag = text(Tag::String(id.into()));
+        entity_uuids(&mut tag);
+        assert_eq!(tag, text(Tag::IntArray(vec![0, 1, 0, 2])));
+    }
 
     #[test]
     fn custom_name_normalizes_colors_plain_and_list_shorthand() {
