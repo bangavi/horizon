@@ -57,7 +57,12 @@ fn a_hoglin_throws_only_a_target_it_hurt() {
 #[test]
 #[ignore = "daily"]
 fn a_throw_moves_its_target_in_the_tick_of_the_blow() {
-    for refused in [false, true] {
+    // A rolled-up armadillo takes (6 - 1) / 2 of the zoglin's 6, which a hurt cooldown of 4 covers.
+    for (victim, refused) in [
+        ("minecraft:pig", None),
+        ("minecraft:pig", Some(100.0)),
+        ("minecraft:armadillo", Some(4.0)),
+    ] {
         crate::game::native_entity_refs::tests::with_game(|game| {
             game.world.health_rules.difficulty = Difficulty::Normal;
             game.options.dedicated = Some(Vec::new());
@@ -75,7 +80,7 @@ fn a_throw_moves_its_target_in_the_tick_of_the_blow() {
             // Far below, for the chunks to tick.
             game.player = Some(PlayerMotion::new(game.motion, Vec3::ZERO).unwrap());
             crate::game::native_entity_refs::tests::bind_local_player(game, 20, 123);
-            for (id, kind, z) in [(41, "minecraft:zoglin", 2.0), (42, "minecraft:pig", 0.5)] {
+            for (id, kind, z) in [(41, "minecraft:zoglin", 2.0), (42, victim, 0.5)] {
                 spawn(game, id, kind, Vec3::new(0.5, 64.0, z));
                 let m = game.mobs.iter_mut().find(|m| m.id == id).unwrap();
                 m.on_ground = true;
@@ -91,14 +96,18 @@ fn a_throw_moves_its_target_in_the_tick_of_the_blow() {
             let mut struck = false;
             for _ in 0..200 {
                 let (before, health) = pig(game);
-                if refused {
-                    let pig = game.mobs.iter_mut().find(|m| m.id == 42).unwrap();
-                    (pig.invulnerable, pig.last_hurt) = (20, 100.0);
+                let hit = game.mobs.iter_mut().find(|m| m.id == 42).unwrap();
+                if let Some(last_hurt) = refused {
+                    (hit.invulnerable, hit.last_hurt) = (20, last_hurt);
+                }
+                if victim == "minecraft:armadillo" {
+                    use horizon_client::mobs::armadillo;
+                    armadillo::set_state(hit, armadillo::SCARED);
                 }
                 game.world.game_time += 1;
                 game.tick_mobs().unwrap();
                 let (after, left) = pig(game);
-                if refused {
+                if refused.is_some() {
                     assert_eq!((after, left), (before, health));
                     let heard = game.audio.capture.as_ref().unwrap();
                     struck = heard
@@ -115,7 +124,7 @@ fn a_throw_moves_its_target_in_the_tick_of_the_blow() {
             let mobs: Vec<_> = (game.mobs.iter())
                 .map(|m| (m.id, m.position, m.ai.target))
                 .collect();
-            assert!(struck, "no blow, refused: {refused}, {mobs:?}");
+            assert!(struck, "no blow on {victim}, refused: {refused:?}, {mobs:?}");
         });
     }
 }

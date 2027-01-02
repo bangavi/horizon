@@ -44,6 +44,10 @@ pub fn register(m: &mut Mob) {
 pub fn heart_bound(m: &Mob) -> bool {
     is_creaking(m) && m.extra.home.is_some()
 }
+/// The invulnerability animation still runs, which refuses every further hit.
+pub(super) fn swaying(m: &Mob) -> bool {
+    m.extra.ints[INVULNERABLE] > 0
+}
 pub fn tearing_down(m: &Mob) -> bool {
     is_creaking(m) && m.extra.ints[TEARING_DOWN] != 0
 }

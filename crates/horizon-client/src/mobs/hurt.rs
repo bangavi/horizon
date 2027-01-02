@@ -124,9 +124,7 @@ impl Mob {
         // IronGolem.hurtServer: the crack level before the damage, compared after.
         let crackiness = (self.species() == Species::IronGolem).then(|| golem::crackiness(self));
         let mut amount = if reflected { 1000.0 } else { amount };
-        if self.species() == Species::Armadillo {
-            amount = armadillo::reduce_damage(self, amount);
-        }
+        amount = self.species_reduced(amount);
         // LivingEntity.hurtServer, past its guards: the hit's damage sequence starts, and
         // `LivingIncomingDamageEvent` may change or cancel it.
         let mut container = DamageContainer::new(amount);

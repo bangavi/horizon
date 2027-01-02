@@ -76,6 +76,11 @@ pub fn shielded_from(items: Option<&crate::items::Items>, victim: Species, attac
     victim == Species::Wither
         && (attacker == super::species::vanilla_id(Species::Wither) || friend(items, attacker))
 }
+/// `WitherBoss.hurtServer` for another mob's blow: none while it charges, and none from its
+/// friends (the game's own `#wither_friends`, which is `#undead`).
+pub(super) fn refuses_blow(m: &Mob, source: &super::Damage) -> bool {
+    m.extra.counter > 0 || source.attacker_species.is_some_and(super::gear::undead)
+}
 /// `WitherDoNothingGoal`: still while charging.
 #[derive(Clone, Debug)]
 struct DoNothing;

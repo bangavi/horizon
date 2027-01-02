@@ -1,5 +1,5 @@
 //! Deferred inter-mob collision pushes (`PendingPushes`, `take_mob_pushes`, `apply_mob_pushes`).
-use super::{Mob, MobEvent, Who};
+use super::{Damage, Mob, MobEvent, Species, Who, hit_attempt::MobBlow};
 use horizon_core::geometry::Vec3;
 
 /// `Entity.push` on other mobs acts at once in vanilla: a mob ticking later
@@ -8,8 +8,8 @@ use horizon_core::geometry::Vec3;
 /// velocity before its tick (and to every mob once all have ticked). The
 /// other events keep their order.
 ///
-/// A throw that needs its blow to land (`MobEvent::IfHit`) goes along with the damage of the
-/// `AttackMob` before it: the blow itself lands once all have ticked, too late for the throw.
+/// A throw that needs its blow to land (`MobEvent::IfHit`) goes along with the `AttackMob`
+/// before it: the blow itself lands once all have ticked, too late for the throw.
 pub fn take_mob_pushes(events: &mut Vec<MobEvent>, from: usize, pending: &mut PendingPushes) {
     // One pass: a crowd's tick holds a push per neighbour, and removing each
     // in place would shift the rest every time.
@@ -20,9 +20,14 @@ pub fn take_mob_pushes(events: &mut Vec<MobEvent>, from: usize, pending: &mut Pe
             MobEvent::Push {
                 target: Who::Mob(id),
                 velocity,
-            } => Some((*id, *velocity, PendingPushes::ALWAYS)),
-            MobEvent::AttackMob { target, amount, .. } => {
-                blow = Some((*target, *amount));
+            } => Some((*id, *velocity, None)),
+            MobEvent::AttackMob {
+                target,
+                amount,
+                source,
+                ..
+            } => {
+                blow = Some((*target, (*source, *amount)));
                 None
             }
             MobEvent::IfHit { event, .. } => match (&**event, blow) {
@@ -31,8 +36,8 @@ pub fn take_mob_pushes(events: &mut Vec<MobEvent>, from: usize, pending: &mut Pe
                         target: Who::Mob(id),
                         velocity,
                     },
-                    Some((target, amount)),
-                ) if target == *id => Some((*id, *velocity, amount)),
+                    Some((target, blow)),
+                ) if target == *id => Some((*id, *velocity, Some(blow))),
                 _ => None,
             },
             _ => None,
@@ -53,15 +58,14 @@ pub fn take_mob_pushes(events: &mut Vec<MobEvent>, from: usize, pending: &mut Pe
 pub struct PendingPushes {
     /// The first and last place in `pushes` of each mob that has any.
     pub(super) ends: crate::fast_hash::FxHashMap<u32, (u32, u32)>,
-    /// Every push, with the damage of the blow it follows (`ALWAYS` without one) and the
-    /// place of the same mob's next one.
-    pushes: Vec<(Vec3, f32, u32)>,
+    /// Every push, with the place of the blow it follows and of the same mob's next push
+    /// (`NONE` without one).
+    pushes: Vec<(Vec3, u32, u32)>,
+    /// The blows that pushes follow, with their damage.
+    blows: Vec<(Damage, f32)>,
 }
 impl PendingPushes {
-    /// The end of a mob's chain.
     const NONE: u32 = u32::MAX;
-    /// The blow of a push that follows none: it always acts.
-    const ALWAYS: f32 = f32::INFINITY;
     /// `other`'s pushes after these, each mob's in their order.
     pub fn append(&mut self, other: PendingPushes) {
         for (&id, &(first, _)) in &other.ends {
@@ -75,37 +79,49 @@ impl PendingPushes {
     pub fn clear(&mut self) {
         self.ends.clear();
         self.pushes.clear();
+        self.blows.clear();
     }
     /// Whether every queued push has been consumed or retired with its target.
     pub fn is_empty(&self) -> bool {
         self.ends.is_empty()
     }
     /// The pushes from place `at` on, of the mob they are for.
-    pub(super) fn chain(&self, mut at: u32) -> impl Iterator<Item = (Vec3, f32)> + '_ {
+    pub(super) fn chain(
+        &self,
+        mut at: u32,
+    ) -> impl Iterator<Item = (Vec3, Option<(Damage, f32)>)> + '_ {
         std::iter::from_fn(move || {
             let &(v, blow, next) = self.pushes.get(at as usize)?;
             at = next;
-            Some((v, blow))
+            Some((v, self.blows.get(blow as usize).copied()))
         })
     }
     /// Push `m` along the chain from `first`, leaving out the throws whose blow
-    /// `LivingEntity.hurtServer` refuses: the mob is dead or invulnerable, or its hurt
+    /// `hurtServer` refuses: the mob takes no such blow (`Mob::foresee_blow`), or its hurt
     /// cooldown, from before or from a blow earlier in the chain, covers the damage.
     fn act_on(&self, m: &mut Mob, first: u32) {
-        let mut covered = if !m.alive() || m.is_invulnerable() {
-            f32::MAX
-        } else if m.invulnerable > 10 {
-            m.last_hurt.min(f32::MAX)
-        } else {
-            f32::NEG_INFINITY
-        };
+        let mut covered = (m.invulnerable > 10).then_some(m.last_hurt);
+        let mut shrugged_off = false;
         for (v, blow) in self.chain(first) {
-            if blow > covered {
-                apply_push(m, v);
-                if blow != Self::ALWAYS {
-                    covered = blow;
+            if let Some((source, amount)) = blow {
+                match m.foresee_blow(&source, amount) {
+                    MobBlow::Refused => continue,
+                    // The first one makes a creaking sway, and that refuses the next.
+                    MobBlow::ShruggedOff => {
+                        if shrugged_off && m.species() == Species::Creaking {
+                            continue;
+                        }
+                        shrugged_off = true;
+                    }
+                    MobBlow::Compared(amount) => {
+                        if covered.is_some_and(|covered| amount <= covered) {
+                            continue;
+                        }
+                        covered = Some(amount);
+                    }
                 }
             }
+            apply_push(m, v);
         }
     }
     /// At a full-host boundary, expose queued velocities without walking
@@ -131,13 +147,18 @@ impl PendingPushes {
         self.ends.contains_key(&id)
     }
     pub fn push(&mut self, id: u32, v: Vec3) {
-        self.push_after_blow(id, v, Self::ALWAYS);
+        self.push_after_blow(id, v, None);
     }
-    fn push_after_blow(&mut self, id: u32, v: Vec3, blow: f32) {
+    fn push_after_blow(&mut self, id: u32, v: Vec3, blow: Option<(Damage, f32)>) {
         if self.ends.is_empty() {
             // Only applied pushes are left.
             self.pushes.clear();
+            self.blows.clear();
         }
+        let blow = blow.map_or(Self::NONE, |blow| {
+            self.blows.push(blow);
+            self.blows.len() as u32 - 1
+        });
         let at = self.pushes.len() as u32;
         self.pushes.push((v, blow, Self::NONE));
         match self.ends.entry(id) {

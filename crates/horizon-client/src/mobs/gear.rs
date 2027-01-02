@@ -136,7 +136,7 @@ pub fn upgrade(m: &mut Mob, slot: usize, id: &str, level: u32) {
 }
 
 /// `#sensitive_to_smite` and `#sensitive_to_bane_of_arthropods`.
-fn undead(s: Species) -> bool {
+pub(super) fn undead(s: Species) -> bool {
     matches!(
         s,
         Species::Zombie

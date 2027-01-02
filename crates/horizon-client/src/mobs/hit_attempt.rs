@@ -1,7 +1,51 @@
 //! Observe the complete species invulnerability predicate once per living hit attempt.
 use super::*;
 
+/// What a mob makes of another mob's blow before its hurt cooldown is asked.
+pub(super) enum MobBlow {
+    /// `hurtServer` returns false.
+    Refused,
+    /// `hurtServer` returns true and deals no damage.
+    ShruggedOff,
+    /// The damage `LivingEntity.hurtServer` compares with the hurt cooldown.
+    Compared(f32),
+}
+
 impl Mob {
+    /// What the species' own `hurtServer` leaves of `amount` for `LivingEntity.hurtServer`.
+    pub(super) fn species_reduced(&self, amount: f32) -> f32 {
+        if self.species() == Species::Armadillo {
+            armadillo::reduce_damage(self, amount)
+        } else {
+            amount
+        }
+    }
+    /// `hurtServer` up to its hurt cooldown for a blow (`minecraft:mob_attack`) that lands later
+    /// in the tick, with nothing changed and no mod asked.
+    pub(super) fn foresee_blow(&self, source: &Damage, amount: f32) -> MobBlow {
+        let species = self.species();
+        if species == Species::SulfurCube
+            && sulfur_cube::has_body(self)
+            && sulfur_cube::immune_to(source)
+        {
+            return MobBlow::ShruggedOff;
+        }
+        if self.removed || !self.alive() || self.is_invulnerable() {
+            return MobBlow::Refused;
+        }
+        match species {
+            Species::Warden if warden::digging_or_emerging(self) => MobBlow::Refused,
+            Species::Wither if wither::refuses_blow(self, source) => MobBlow::Refused,
+            Species::Creaking if creaking::heart_bound(self) => {
+                if creaking::swaying(self) {
+                    MobBlow::Refused
+                } else {
+                    MobBlow::ShruggedOff
+                }
+            }
+            _ => MobBlow::Compared(self.species_reduced(amount).max(0.0)),
+        }
+    }
     pub(super) fn remember_accepted_hit(
         &mut self,
         level: &DamageLevel<'_>,
