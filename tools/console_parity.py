@@ -72,10 +72,16 @@ class Console:
         raise AssertionError(f'{self.server.log_path.name}: {what} did not happen in {ticks} ticks')
 
 
-def run_side(script, label, server_command, client_command, build, world, captures=None):
+def run_side(script, properties, label, server_command, client_command, build, world, captures=None):
     captures = captures or Captures()
     directory = build / label
     port = players.server_dir(directory, world)
+    if properties:
+        (directory / 'world').rmdir()
+        file = directory / 'server.properties'
+        lines = [line for line in file.read_text(encoding='iso-8859-1').splitlines()
+                 if line.split('=')[0] not in properties]
+        file.write_text('\n'.join([*lines, *(f'{k}={v}' for k, v in properties.items()), '']), encoding='iso-8859-1')
     server = Server(server_command, directory, label)
     try:
         captures.track(server.process, f'{label} server', server.log_path)
@@ -84,14 +90,16 @@ def run_side(script, label, server_command, client_command, build, world, captur
             client.stdin.write(f'join {PLAYER}\n')
             client.stdin.flush()
             server.wait_for(rf'{PLAYER} joined the game', timeout=120)
-            wait_ticks(server, 20)
+            if not properties:
+                wait_ticks(server, 20)
             return script(Console(server))
     finally:
         stop_server(server, captures)
 
 
-def run(name, script, setup, scope):
-    """`setup` holds the answers that vanilla has to give for the script to have tested anything."""
+def run(name, script, setup, scope, properties=None):
+    """`setup` holds the answers that vanilla has to give for the script to have tested anything. With `properties`
+    each server makes a world of its own with these `server.properties`, and the script waits for it itself."""
     lock, jars, libraries = base.verify_artifacts()
     build = lab.LOCAL / name
     build.mkdir(parents=True, exist_ok=True)
@@ -110,10 +118,14 @@ def run(name, script, setup, scope):
     vanilla_server = ['java', '-Xmx2g', '-Duser.timezone=UTC', '-cp', dependencies, 'net.minecraft.server.Main', 'nogui']
     horizon_server = [binary, '--resources', lab.RESOURCES, '--dedicated', '--nogui']
     client = ['java', '-Xmx1g', '-cp', str(classes) + os.pathsep + dependencies, 'dev.horizonlab.parity.KnockbackClient']
-    world = generate_world(vanilla_server, build, share=True)
+    if properties:
+        world = build / 'no-world'
+        world.mkdir(exist_ok=True)
+    else:
+        world = generate_world(vanilla_server, build, share=True)
 
     def side(*args):
-        return run_side(script, *args)
+        return run_side(script, properties, *args)
     vanilla, horizon = players.run_pair(side, vanilla_server, horizon_server, client, build, world)
     for label, found in (('vanilla', vanilla), ('horizon', horizon)):
         (build / f'{label}.json').write_text(json.dumps(found, indent=1))
@@ -129,8 +141,8 @@ def run(name, script, setup, scope):
     print(f'{name}: {len(vanilla)} answers identical')
 
 
-def main(name, script, setup, scope):
+def main(name, script, setup, scope, properties=None):
     try:
-        run(name, script, setup, scope)
+        run(name, script, setup, scope, properties)
     except AssertionError as error:
         sys.exit(f'{name}: {error}')
