@@ -308,6 +308,13 @@ fn the_creative_screen_keeps_its_cursor_item() {
         game.handle_packet(empty()).unwrap();
         assert!(game.screen == Screen::Creative && game.carried.is_none());
         game.server_packs.prompt = None;
+        // So does a book.
+        game.carried = Some(ItemStack::new("minecraft:stone", 5));
+        game.remote_open_lectern((3, 64, 3));
+        assert!(game.screen == Screen::Creative && game.book.is_some());
+        game.handle_packet(empty()).unwrap();
+        assert!(game.carried.is_none());
+        game.book = None;
         game.carried = Some(ItemStack::new("minecraft:stone", 5));
         game.screen = Screen::Inventory;
         game.handle_packet(empty()).unwrap();

@@ -11,7 +11,8 @@ impl Game<'_> {
         ])
     }
 
-    fn observed_prefix_screen_id(&self) -> Option<&'static str> {
+    /// That, or the book or sign editor in front of it.
+    pub(in crate::game) fn observed_prefix_screen_id(&self) -> Option<&'static str> {
         self.modal_screen_id().or_else(|| {
             let book = self.book.as_ref().map(super::books::BookScreen::id);
             observed_overlay_id(&[

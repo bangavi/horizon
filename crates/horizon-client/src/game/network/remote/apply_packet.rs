@@ -438,9 +438,9 @@ impl Game<'_> {
             C::SetCursorItem(p) => {
                 let stack = self.to_stack(&p.item);
                 self.tutorial_get_item(stack.as_ref());
-                // handleSetCursorItem: the creative screen's cursor is its own, unless a prompt
-                // or a dialog has taken the screen's place.
-                if self.screen != Screen::Creative || self.modal_screen_id().is_some() {
+                // handleSetCursorItem: the creative screen's cursor is its own, unless a prompt,
+                // a dialog, a book or a sign has taken the screen's place.
+                if self.screen != Screen::Creative || self.observed_prefix_screen_id().is_some() {
                     self.carried = stack;
                 }
             }
