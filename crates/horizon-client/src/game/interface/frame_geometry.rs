@@ -783,6 +783,67 @@ impl Game<'_> {
         }
     }
 
+    /// `EntityRenderDispatcher.submit`'s flames (`Entity.displayFireAnimation`) over burning
+    /// boats, experience orbs and firework rockets. Minecarts show none: `AbstractMinecart.tick`
+    /// never runs `Entity.baseTick`, so a lit cart's shared on-fire flag stays unset.
+    pub(in crate::game) fn object_flame_geometry(
+        &self,
+        camera: glam::DVec3,
+        alpha: f64,
+        fire_yaw: f32,
+        fire_view: Option<&horizon_client::gfx::JoinedFrusta>,
+        out: &mut Vec<Vertex>,
+    ) {
+        use super::boats::{HEIGHT, WIDTH};
+        use super::entity_culling::{at, default_range};
+        let mut flames = |id: u32, kind: &str, previous, position, size: [f64; 2], range: f64| {
+            let (previous, position): (glam::DVec3, glam::DVec3) = (at(previous), at(position));
+            if (position - camera).length_squared() >= range * range || self.hides_as_camera(id) {
+                return;
+            }
+            let p = previous.lerp(position, alpha);
+            let (width, height) = (size[0] as f32, size[1] as f32);
+            if fire_view.is_some_and(|view| {
+                !horizon_client::fire_render::in_view(view, camera, p.to_array(), width, height)
+            }) || self.entity_flames_hidden(id, kind)
+            {
+                return;
+            }
+            self.mark_entity(out.len(), kind);
+            horizon_client::fire_render::flames(
+                p.to_array(),
+                width,
+                height,
+                camera,
+                fire_yaw,
+                &self.gui.atlas.sprites,
+                self.world
+                    .light(p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32),
+                out,
+            );
+        };
+        // EntityRenderer.shouldRender's distance.
+        let range = |[width, height]: [f64; 2]| {
+            default_range(glam::DVec3::new(width, height, width), self.view_scale())
+        };
+        for b in self.boats.iter().filter(|b| b.fire_ticks > 0) {
+            let size = [WIDTH, HEIGHT];
+            let kind = b.entity_type();
+            flames(b.id, &kind, b.previous, b.position, size, range(size));
+        }
+        for o in self.orbs.iter().filter(|o| o.fire_ticks > 0) {
+            let (kind, size) = ("minecraft:experience_orb", [0.5; 2]);
+            flames(o.id, kind, o.previous, o.position, size, range(size));
+        }
+        // FireworkRocketEntity.shouldRender: within 64 blocks, and not while attached.
+        for r in self.rockets.iter().filter(|r| r.fire_ticks > 0) {
+            if !r.attached && r.attached_to.is_none() {
+                let kind = "minecraft:firework_rocket";
+                flames(r.id, kind, r.previous, r.position, [0.25; 2], 64.0);
+            }
+        }
+    }
+
     /// Local player's third-person flame overlay: submitted regardless of render pre-hook
     /// cancellation, while still excluding spectators.
     pub(in crate::game) fn own_player_flame_geometry(

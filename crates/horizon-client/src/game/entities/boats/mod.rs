@@ -2060,11 +2060,15 @@ impl Game<'_> {
             if culling.hides_entity() {
                 return;
             }
-            let l = self.world.light(
+            let mut l = self.world.light(
                 b.position.x.floor() as i32,
                 (b.position.y + 0.3).floor() as i32,
                 b.position.z.floor() as i32,
             );
+            // EntityRenderer.getBlockLightLevel: 15 on fire.
+            if b.fire_ticks > 0 {
+                l |= 15;
+            }
             let packed = (u32::from(l >> 4) * 16) | ((u32::from(l & 15) * 16) << 8);
             self.mark_motion(out.len(), Self::MOTION_OBJECT | u64::from(b.id));
             let outline = self.drawn_outline(b.id, false, || b.entity_type());

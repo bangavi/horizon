@@ -827,6 +827,7 @@ impl Game<'_> {
                     l.steps -= 1;
                 }
                 let before = o.position;
+                let on_fire = o.fire_ticks;
                 let kept = o.tick(
                     world,
                     facts,
@@ -839,6 +840,8 @@ impl Game<'_> {
                     &self.loop_context,
                     &mut |_, _| {},
                 );
+                // The client's `clearFire` leaves the server's shared on-fire flag.
+                o.fire_ticks = on_fire;
                 // `tick` set `previous` to the stepped position: keep the
                 // pre-step one, as `xo` is in vanilla.
                 o.previous = old;

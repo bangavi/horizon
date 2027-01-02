@@ -779,9 +779,18 @@ impl Game<'_> {
             // A projectile with a model is the `[entity]` stage's (`lit_entity`); one drawn as
             // an item, and the fire on any, is Horizon's.
             let start = out.len();
+            // `Entity.displayFireAnimation`; a trident keeps its fire in its arrow state.
+            let burn = |out: &mut Vec<Vertex>| {
+                let arrow = a.arrow.as_ref().is_some_and(|s| s.on_fire());
+                if (arrow || a.on_fire()) && !self.entity_flames_hidden(a.id, a.entity_type()) {
+                    let (size, light) = (a.kind.size() as f32, self.projectile_light(a, at, alpha));
+                    flame_geometry(atlas, c, size, size, self.yaw, light.0, out);
+                }
+            };
             if a.kind == ProjectileKind::DragonFireball {
                 fireball(p, out);
                 self.lit_entity(start..out.len());
+                burn(out);
                 return;
             }
             let (light, packed) = self.projectile_light(a, at, alpha);
@@ -868,6 +877,7 @@ impl Game<'_> {
                     out,
                 );
                 self.lit_entity(start..out.len());
+                burn(out);
                 return;
             }
             // WindChargeRenderer.
@@ -877,6 +887,7 @@ impl Game<'_> {
             ) {
                 self.wind_charge_geometry(a, c, packed, alpha as f32, out);
                 self.lit_entity(start..out.len());
+                burn(out);
                 return;
             }
             // ShulkerBulletRenderer: the tumbling bullet model, then a larger

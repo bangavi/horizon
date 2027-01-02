@@ -983,11 +983,13 @@ impl Game<'_> {
                 r.previous.z + (r.position.z - r.previous.z) * alpha,
             );
             // getLightProbePosition: the eye, 0.85 of its 0.25 height.
-            let light = vertex_light(self.world.light(
+            let level = self.world.light(
                 p.x.floor() as i32,
                 (p.y + 0.2125).floor() as i32,
                 p.z.floor() as i32,
-            ));
+            );
+            // EntityRenderer.getBlockLightLevel: 15 on fire.
+            let light = vertex_light(level | if r.fire_ticks > 0 { 15 } else { 0 });
             self.mark_motion(out.len(), Self::MOTION_OBJECT | u64::from(r.id));
             if !self.mod_entity_pre(camera, out, || {
                 super::native_thing_draw::Thing::new(

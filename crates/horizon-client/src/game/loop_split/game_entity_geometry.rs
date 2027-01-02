@@ -166,6 +166,7 @@ impl Game<'_> {
         self.hide_canceled_flames(item_flames, &mut out);
         self.mark_entity(out.len(), "minecraft:entity_flame");
         self.mob_flame_geometry(camera, alpha, fire_yaw, fire_view, &mut out);
+        self.object_flame_geometry(camera, alpha, fire_yaw, fire_view, &mut out);
         self.mark_entity(out.len(), "minecraft:leash_knot");
         self.leash_geometry(camera, alpha, &mut out);
         drop(extras);

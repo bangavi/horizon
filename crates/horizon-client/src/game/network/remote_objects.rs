@@ -320,6 +320,10 @@ impl Game<'_> {
                 if let (0, Value::Byte(flags)) = (index, value) {
                     d.fire_ticks = i32::from(flags & 1);
                 }
+            } else if let Some(o) = self.orbs.iter_mut().find(|o| o.id == id) {
+                if let (0, Value::Byte(flags)) = (index, value) {
+                    o.fire_ticks = i32::from(flags & 1);
+                }
             } else if let Some(c) = self.cushions.iter_mut().find(|c| c.id == id) {
                 // Cushion.DATA_COLOR (DyeColor, a byte-backed id).
                 if let (8, Value::Id(color)) = (index, value) {
@@ -330,6 +334,7 @@ impl Game<'_> {
                     // VehicleEntity's hurt, direction and damage; the paddles and
                     // the bubble time.
                     match (index, value) {
+                        (0, Value::Byte(flags)) => b.fire_ticks = i32::from(flags & 1),
                         (8, Value::Int(v)) => b.hurt_time = *v,
                         (9, Value::Int(v)) => b.hurt_dir = *v,
                         (10, Value::Float(v)) => b.damage = *v,

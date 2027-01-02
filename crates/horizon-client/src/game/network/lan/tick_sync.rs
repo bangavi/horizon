@@ -151,6 +151,9 @@ impl Game<'_> {
             e.velocity = [o.velocity.x, o.velocity.y, o.velocity.z];
             // Entity.getYHeadRot is 0 for an orb, which never sets it.
             (e.yaw, e.pitch, e.head_yaw) = (o.rotation[0], o.rotation[1], 0.0);
+            if o.fire_ticks > 0 {
+                e.meta.push((0, serializer::BYTE, Value::Byte(1)));
+            }
             // ExperienceOrb.DATA_VALUE.
             e.meta.push((8, serializer::INT, Value::Int(o.value)));
         }

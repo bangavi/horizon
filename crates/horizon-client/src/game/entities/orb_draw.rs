@@ -78,7 +78,11 @@ impl Game<'_> {
                 o.light_probe_y().floor() as i32,
                 o.position.z.floor() as i32,
             ];
-            let light = self.world.light(block[0], block[1], block[2]);
+            let mut light = self.world.light(block[0], block[1], block[2]);
+            // EntityRenderer.getBlockLightLevel: 15 on fire.
+            if o.fire_ticks > 0 {
+                light |= 15;
+            }
             let packed = o.render_light(i32::from(light));
             if entities
                 && !self.mod_entity_pre(camera, out, || {

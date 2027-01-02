@@ -1,0 +1,2 @@
+horizon-client game::lan::on_fire_sync_tests::burning_boats_and_orbs_burn_on_the_clients_too_but_carts_do_not lib daily resources
+horizon-client game::object_flames_tests::burning_boats_orbs_rockets_and_shots_show_flames lib daily resources
