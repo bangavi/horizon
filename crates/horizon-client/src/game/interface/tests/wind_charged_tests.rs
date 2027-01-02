@@ -266,7 +266,8 @@ fn a_burst_on_a_hive_angers_the_bees_about() {
             assert_eq!(game.mobs[0].ai.target, Some(Who::Player), "{breeze}");
             assert_eq!(game.world.block(4, 64, 4) == door, breeze);
         }
-    });
+    })
+    .expect("set HORIZON_TEST_RESOURCES to prepared resources");
 }
 
 /// Blowback (adventure/blowback, #20394): a breeze killed by its own charge
