@@ -257,9 +257,7 @@ impl SaveDir {
             .decoded(decoder.limits, |bytes| decoder.decode(bytes, self))
             .ok()??;
         // A neighbour read uses the same thread-local decompression buffer.
-        if bake {
-            self.bake_noise_biomes(&mut chunk, decoder.biomes);
-        }
+        self.bake_noise_biomes(&mut chunk, decoder.biomes, bake);
         Some(chunk)
     }
 

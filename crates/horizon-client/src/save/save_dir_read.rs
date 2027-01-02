@@ -486,7 +486,7 @@ impl SaveDir {
                 },
             )
         })?;
-        self.bake_upgraded_biomes(&root.tag, &mut chunk, biomes);
+        self.bake_noise_biomes(&mut chunk, biomes, only_biomes_to_bake(&root.tag));
         Some(chunk)
     }
     /// Read a pending snapshot instead of consulting the backend if a write is queued.
@@ -593,7 +593,7 @@ impl SaveDir {
                 _ => FarRead::Unread,
             };
         };
-        self.bake_upgraded_biomes(&root.tag, &mut chunk, biomes);
+        self.bake_noise_biomes(&mut chunk, biomes, only_biomes_to_bake(&root.tag));
         load_light(&root.tag, &mut chunk, self.shape.sky_light);
         // Without its saved light (`isLightOn`) it would need the light engine: not one for the far ring.
         lit(Box::new(chunk))

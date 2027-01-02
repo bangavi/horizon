@@ -140,13 +140,15 @@ impl Items {
     }
 
     /// The item function `f` run on `stack` as `/item modify` runs one: its `condition` already
-    /// tested, and `holds` answering those inside it. One that throws leaves `stack` as it was.
+    /// tested, `holds` answering those inside it and `text` resolving the texts of `set_name` and
+    /// `set_lore`. One that throws leaves `stack` as it was.
     pub fn run_modifier_function<R: RandomSource>(
         &self,
         f: &Value,
         stack: &mut ItemStack,
         random: &mut R,
         holds: &dyn Fn(&Value) -> bool,
+        text: &ResolveText<'_>,
     ) {
         let mut f = f.clone();
         if let Some(fields) = f.as_object_mut() {
@@ -156,6 +158,7 @@ impl Items {
         let mut after = stack.clone();
         let ctx = LootContext {
             command: Some(holds),
+            text: Some(text),
             ..LootContext::new(self, "", &empty)
         };
         if !ctx.modify(&f, &mut after, random) {
