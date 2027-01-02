@@ -393,6 +393,11 @@ fn a_rocket_goes_off_on_boats_and_stands_and_its_blast_breaks_the_stand() {
 #[ignore = "daily"]
 fn a_stand_immune_to_rockets_stays_when_a_player_shoots_one() {
     with_probe(Action::Allow, true, |game, _| {
+        let features = game.level.enabled_features.clone();
+        let packs = game.open_world_datapacks(&features).unwrap();
+        let resources = game.options.resources.clone();
+        let staged = game.stage_world_tables(&packs, false, &resources);
+        game.world_tables = staged.unwrap().0;
         let tables = game.world_tables.as_mut().and_then(Arc::get_mut).unwrap();
         let mut enchantments = (*tables.stations.enchantments).clone();
         let frost_walker = (enchantments.list.iter_mut())
