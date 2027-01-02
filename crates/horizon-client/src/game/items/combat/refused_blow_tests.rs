@@ -60,13 +60,18 @@ fn a_throw_moves_its_target_in_the_tick_of_the_blow() {
     for refused in [false, true] {
         crate::game::native_entity_refs::tests::with_game(|game| {
             game.world.health_rules.difficulty = Difficulty::Normal;
-            game.set_allow_commands(true);
             for (x, z) in (-1..=1).flat_map(|x| (-1..=1).map(move |z| (x, z))) {
                 let mut chunk = horizon_client::chunk::Chunk::empty(x, z);
                 chunk.lit = true;
                 game.world.chunks.insert((x, z), std::sync::Arc::new(chunk));
             }
-            assert!(game.run_command("fill -16 63 -16 31 63 31 stone"));
+            let stone = (game.pack.assets.registry)
+                .default_state("minecraft:stone")
+                .unwrap();
+            for (x, z) in (-16..32).flat_map(|x| (-16..32).map(move |z| (x, z))) {
+                game.world.set(x, 63, z, stone).unwrap();
+            }
+            game.tickets.update(None);
             for (id, kind, z) in [(41, "minecraft:zoglin", 2.0), (42, "minecraft:pig", 0.5)] {
                 spawn(game, id, kind, Vec3::new(0.5, 64.0, z));
                 let m = game.mobs.iter_mut().find(|m| m.id == id).unwrap();
