@@ -394,19 +394,25 @@ impl Game<'_> {
                 let mut record = json!({"cmd": format!("#menu_state {}", op["label"].as_str().unwrap_or("")),
                     "messages": [], "results": [], "state": {"own_slots": own_slots}});
                 if let Some(slot) = op["slot"].as_u64() {
-                    record["state"]["slot"] = self.in_owner_level(|g| -> Result<Value> {
+                    let (size, shown) = self.in_owner_level(|g| -> Result<(usize, Value)> {
                         // As the client was last told (`ContainerSetSlot`).
                         let menu = (g.lan.as_ref())
                             .and_then(|host| host.hub.guest(conn)?.menu.as_ref())
                             .ok_or("menu state: no menu of a block")?;
                         let shown = menu.sent.get(slot as usize).and_then(Option::as_ref);
-                        Ok(json!(shown.map(|s| json!([
+                        let shown = json!(shown.map(|s| json!([
                             &*s.item,
                             s.count,
                             s.data().and_then(|d| d.map_id),
                             s.data().and_then(|d| d.map_post_processing)
-                        ]))))
+                        ])));
+                        Ok((menu.synced_slots() - 36, shown))
                     })?;
+                    // `AbstractContainerMenu.slots` has the crafter's result too.
+                    record["state"]["own_slots"] = json!(size);
+                    if !shown.is_null() {
+                        record["state"]["slot"] = shown;
+                    }
                 }
                 return Ok(Some(record));
             }

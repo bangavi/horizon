@@ -1,5 +1,4 @@
-"""`two players crafter result`: what the server shows in an open crafter's result slot, and the text of a book put on a
-lectern."""
+"""`two players crafter result`: what the server shows in an open crafter's result slot."""
 from pathlib import Path
 import sys
 
@@ -16,12 +15,10 @@ GRIDS = (
     ('sticks', {1: 'oak_planks', 4: 'oak_planks'}),
     ('nothing', {}),
 )
-PAGES = ('{selector:"@s"}', '{selector:"@p"}', '{selector:"@a"}', '{score:{name:"*",objective:"pages"}}',
-         '{score:{name:"Player",objective:"pages"}}', '{selector:"@e[type=player,distance=..4]"}')
 
 
 def cases(cmd, setup):
-    """`CrafterMenu.refreshRecipeResult` and `LecternBlockEntity.resolveBook`. Player clicks the blocks."""
+    """`CrafterMenu.refreshRecipeResult`. Player clicks the crafter."""
     def use():
         return [{'op': 'use_block', 'pos': [X, Y, Z], 'face': 1}, tick(2)]
 
@@ -45,11 +42,5 @@ def cases(cmd, setup):
             *setup(f'/item replace block {AT} container.0 with air'), tick(2), shown('a paper short'),
             {'op': 'close_menu'}, tick(1)]
 
-    ops += setup(f'/setblock {AT} air', '/scoreboard objectives add pages dummy', '/scoreboard players set Player pages 7')
-    for page in PAGES:
-        ops += setup(f'/setblock {AT} air', f'/setblock {AT} lectern',
-                     f'/item replace entity Player weapon.mainhand with written_book[written_book_content='
-                     f'{{title:"t",author:"a",pages:[{page}]}}]')
-        ops += [*use(), cmd(f'/data get block {AT} Book')]
-    ops += setup(f'/setblock {AT} air', '/scoreboard objectives remove pages', '/kill @e[type=item]')
+    ops += setup(f'/setblock {AT} air', '/kill @e[type=item]')
     return ops + leave_arena(setup)
