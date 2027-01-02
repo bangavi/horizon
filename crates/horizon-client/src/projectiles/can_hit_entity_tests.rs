@@ -106,7 +106,7 @@ fn a_projectile_passes_its_owners_vehicle_until_it_has_left_it() {
     world.targets.clear();
     assert_eq!(p.tick(&world).1, Hit::None);
     assert!(p.left_owner);
-    world.targets = vec![(Who::Mob(7), at(2.2))];
+    world.targets = vec![(Who::Mob(7), at(2.6))];
     assert!(matches!(
         p.tick(&world).1,
         Hit::Entity {
