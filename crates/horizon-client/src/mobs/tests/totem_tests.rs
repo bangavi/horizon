@@ -123,11 +123,16 @@ fn a_totem_in_the_mouth_saves_a_fox() {
 fn a_blow_a_totem_takes_makes_no_hurt_or_death_sound() {
     let mut test_level = crate::health::TestLevel::new(0);
     let level = &mut test_level.level();
-    let sounds = |m: &Mob| {
+    let sounds = |m: &Mob| -> Vec<String> {
         m.outbox
             .iter()
-            .filter(|e| matches!(e, MobEvent::Sound(..) | MobEvent::SourcedSound(..)))
-            .count()
+            .filter_map(|e| match e {
+                MobEvent::Sound(name, ..) | MobEvent::SourcedSound(name, ..) => {
+                    Some(name.to_string())
+                }
+                _ => None,
+            })
+            .collect()
     };
     let witch = || {
         let mut m = fox();
@@ -144,12 +149,12 @@ fn a_blow_a_totem_takes_makes_no_hurt_or_death_sound() {
         .set_main_hand(Some("minecraft:totem_of_undying".into()));
     assert!(saved.damage(level, 1000.0, Damage::of(DamageKind::Generic)));
     assert!(saved.alive());
-    assert_eq!(sounds(&saved), 0);
+    assert!(sounds(&saved).is_empty());
     assert_eq!(saved.ambient_timer, 5);
 
     let mut killed = witch();
     assert!(killed.damage(level, 1000.0, Damage::of(DamageKind::Generic)));
-    assert_eq!(sounds(&killed), 1, "the death sound");
+    assert_eq!(sounds(&killed), ["entity.witch.death"]);
 }
 
 /// `getItemInHand` asks the main hand first, then the off hand.
