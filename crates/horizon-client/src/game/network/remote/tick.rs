@@ -826,16 +826,13 @@ mod tests {
             // A pack prompt comes back to the loading screen, whatever opens nothing meanwhile;
             // a close takes both down.
             load(game);
-            game.handle_packet(C::ResourcePackPush(
-                horizon_protocol::packets::configuration::ResourcePackPush {
-                    id: 7_u128,
-                    url: "https://example.com/pack.zip".into(),
-                    hash: String::new(),
-                    required: false,
-                    prompt: None,
-                },
-            ))
-            .unwrap();
+            game.handle_pack_push(horizon_protocol::packets::configuration::ResourcePackPush {
+                id: 7_u128,
+                url: "https://example.com/pack.zip".into(),
+                hash: String::new(),
+                required: false,
+                prompt: None,
+            });
             assert!(game.server_packs.prompt.is_some());
             game.handle_packet(C::OpenBook(play::OpenBook { hand: 0 }))
                 .unwrap();
