@@ -20,6 +20,8 @@ use rustls::pki_types::CertificateDer;
 use rustls::RootCertStore;
 use std::io::BufReader;
 use std::sync::{Arc, Mutex, MutexGuard};
+#[cfg(windows)]
+use std::time::{Duration, Instant};
 
 pub type ProxyState = Option<(Option<String>, Option<String>)>;
 
@@ -28,15 +30,427 @@ pub type ProxyState = Option<(Option<String>, Option<String>)>;
 static SET: Mutex<ProxyState> = Mutex::new(None);
 
 static SHARED_TLS_CONFIG: Mutex<Option<Arc<rustls::ClientConfig>>> = Mutex::new(None);
+#[cfg(windows)]
+static WINDOWS_PROXY: Mutex<Option<(Instant, Option<WindowsProxy>)>> = Mutex::new(None);
+#[cfg(windows)]
+const WINDOWS_CACHE_TTL: Duration = Duration::from_secs(2);
 
-/// The proxy address to reach `url` through: the launcher's setting, else the environment's, unless
-/// `url` is a local address or `NO_PROXY` names its host.
-pub fn spec_for(url: &str) -> Option<String> {
-    let scheme = horizon_port_pack::net::scheme_of(url)?;
-    if horizon_port_pack::net::direct(url) {
+/// Manual proxy read from Windows' `Internet Settings` registry key.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct WindowsProxy {
+    default: Option<String>,
+    http: Option<String>,
+    https: Option<String>,
+    socks: Option<String>,
+    overrides: Vec<String>,
+}
+
+impl WindowsProxy {
+    fn for_scheme(&self, scheme: &str) -> Option<&str> {
+        if scheme.eq_ignore_ascii_case("http") {
+            self.http
+                .as_deref()
+                .or(self.socks.as_deref())
+                .or(self.default.as_deref())
+        } else if scheme.eq_ignore_ascii_case("https") {
+            self.https
+                .as_deref()
+                .or(self.socks.as_deref())
+                .or(self.default.as_deref())
+        } else {
+            self.default.as_deref().or(self.socks.as_deref())
+        }
+    }
+
+    fn bypasses(&self, url: &str) -> bool {
+        let Ok(parsed) = reqwest::Url::parse(url) else {
+            return false;
+        };
+        let Some(host) = parsed.host_str() else {
+            return false;
+        };
+        let host = host
+            .trim()
+            .trim_matches(['[', ']'])
+            .trim_end_matches('.')
+            .to_ascii_lowercase();
+        let port = parsed.port_or_known_default();
+        self.overrides
+            .iter()
+            .any(|rule| windows_override_matches(rule, &host, port))
+    }
+
+    fn spec_for(&self, url: &str, scheme: &str) -> Option<String> {
+        if self.bypasses(url) {
+            return None;
+        }
+        self.for_scheme(scheme).map(str::to_owned)
+    }
+
+    fn no_proxy_env(&self) -> Option<String> {
+        if self.overrides.iter().any(|rule| rule.trim() == "*") {
+            return Some("*".into());
+        }
+        let mut entries: Vec<String> = Vec::new();
+        let mut push = |value: String| {
+            if !entries.iter().any(|existing| existing == &value) {
+                entries.push(value);
+            }
+        };
+        for rule in &self.overrides {
+            if rule.eq_ignore_ascii_case("<local>") {
+                // `NO_PROXY` has no syntax for single-label hosts without dots; only loopback
+                // names can be exported to Cargo/libcurl here.
+                push("localhost".into());
+                push("127.0.0.1".into());
+                push("::1".into());
+                continue;
+            }
+            if let Some(mapped) = translate_override_to_no_proxy(rule) {
+                push(mapped);
+            }
+        }
+        (!entries.is_empty()).then(|| entries.join(","))
+    }
+
+    fn program_env(&self) -> Vec<(&'static str, String)> {
+        let upper = std::env::var("NO_PROXY").ok();
+        let lower = std::env::var("no_proxy").ok();
+        self.program_env_with(upper.as_deref(), lower.as_deref())
+    }
+
+    fn program_env_with(
+        &self,
+        existing_no_proxy: Option<&str>,
+        existing_no_proxy_lower: Option<&str>,
+    ) -> Vec<(&'static str, String)> {
+        let win_no_proxy = self.no_proxy_env();
+        let merged = merge_no_proxy(
+            existing_no_proxy,
+            existing_no_proxy_lower,
+            win_no_proxy.as_deref(),
+        );
+        if merged.as_deref() == Some("*") {
+            // Standalone `*` bypasses everything; omit proxy vars rather than sending Cargo
+            // through a proxy it should never use.
+            return Vec::new();
+        }
+        let mut vars = Vec::new();
+        if let Some(default) = &self.default {
+            let addr = crate::downloads::proxy_address(default.clone());
+            vars.push(("HTTP_PROXY", addr.clone()));
+            vars.push(("HTTPS_PROXY", addr));
+        } else {
+            if let Some(http) = self.http.as_ref().or(self.socks.as_ref()) {
+                vars.push(("HTTP_PROXY", crate::downloads::proxy_address(http.clone())));
+            }
+            if let Some(https) = self.https.as_ref().or(self.socks.as_ref()) {
+                vars.push((
+                    "HTTPS_PROXY",
+                    crate::downloads::proxy_address(https.clone()),
+                ));
+            }
+        }
+        if !vars.is_empty() && win_no_proxy.is_some() {
+            if let Some(no_proxy) = merged {
+                vars.push(("NO_PROXY", no_proxy.clone()));
+                if existing_no_proxy_lower.is_some_and(|v| !v.trim().is_empty()) {
+                    // libcurl prefers lowercase `no_proxy` over `NO_PROXY`, so mirror the merged
+                    // list when the caller already set `no_proxy`.
+                    vars.push(("no_proxy", no_proxy));
+                }
+            }
+        }
+        vars
+    }
+
+    fn display(&self) -> Option<String> {
+        let primary = self
+            .https
+            .as_deref()
+            .or(self.default.as_deref())
+            .or(self.http.as_deref())
+            .or(self.socks.as_deref())?;
+        Some(sanitize_proxy_display(primary))
+    }
+}
+
+fn sanitize_proxy_display(spec: &str) -> String {
+    let Some((scheme, rest)) = spec.split_once("://") else {
+        return spec.rsplit_once('@').map_or(spec, |(_, h)| h).to_owned();
+    };
+    let host = rest.rsplit_once('@').map_or(rest, |(_, h)| h);
+    format!("{scheme}://{host}")
+}
+
+#[cfg(any(windows, test))]
+fn normalize_windows_proxy(raw: &str, default_scheme: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
         return None;
     }
-    setting().or_else(|| horizon_port_pack::net::env_for(scheme))
+    let spec = if trimmed.contains("://") {
+        trimmed.to_owned()
+    } else {
+        format!("{default_scheme}://{trimmed}")
+    };
+    refuse(&spec).is_none().then_some(spec)
+}
+
+#[cfg(any(windows, test))]
+fn parse_windows_proxy(server: &str, override_list: Option<&str>) -> Option<WindowsProxy> {
+    let server = server.trim();
+    if server.is_empty() {
+        return None;
+    }
+    let mut proxy = WindowsProxy::default();
+    if server.contains('=') {
+        for part in server.split(';') {
+            let Some((key, value)) = part.split_once('=') else {
+                continue;
+            };
+            match key.trim().to_ascii_lowercase().as_str() {
+                "http" => proxy.http = normalize_windows_proxy(value, "http"),
+                "https" => proxy.https = normalize_windows_proxy(value, "http"),
+                "socks" => proxy.socks = normalize_windows_proxy(value, "socks5"),
+                _ => {}
+            }
+        }
+    } else {
+        proxy.default = normalize_windows_proxy(server, "http");
+    }
+    if proxy.default.is_none()
+        && proxy.http.is_none()
+        && proxy.https.is_none()
+        && proxy.socks.is_none()
+    {
+        return None;
+    }
+    if let Some(list) = override_list {
+        proxy.overrides = list
+            .split(';')
+            .map(str::trim)
+            .filter(|entry| !entry.is_empty())
+            .map(str::to_owned)
+            .collect();
+    }
+    Some(proxy)
+}
+
+fn wildcard_matches(pattern: &str, text: &str) -> bool {
+    let (p, t) = (pattern.as_bytes(), text.as_bytes());
+    let (mut pi, mut ti) = (0usize, 0usize);
+    let mut star: Option<(usize, usize)> = None;
+    while ti < t.len() {
+        if pi < p.len() && (p[pi] == b'?' || p[pi] == t[ti]) {
+            pi += 1;
+            ti += 1;
+        } else if pi < p.len() && p[pi] == b'*' {
+            star = Some((pi, ti));
+            pi += 1;
+        } else if let Some((sp, st)) = star {
+            pi = sp + 1;
+            ti = st + 1;
+            star = Some((sp, ti));
+        } else {
+            return false;
+        }
+    }
+    while pi < p.len() && p[pi] == b'*' {
+        pi += 1;
+    }
+    pi == p.len()
+}
+
+fn split_override_host_port(rule: &str) -> (&str, Option<&str>) {
+    let rule = rule.split_once("://").map_or(rule, |(_, rest)| rest);
+    let (pattern_host, pattern_port) = if let Some(rest) = rule.strip_prefix('[') {
+        match rest.split_once(']') {
+            Some((addr, tail)) => (addr, tail.strip_prefix(':')),
+            None => (rule, None),
+        }
+    } else if let Some((addr, p)) = rule.rsplit_once(':') {
+        if !addr.contains(':') && !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()) {
+            (addr, Some(p))
+        } else {
+            (rule, None)
+        }
+    } else {
+        (rule, None)
+    };
+    (pattern_host.trim_end_matches('.'), pattern_port)
+}
+
+fn windows_override_matches(rule: &str, host: &str, port: Option<u16>) -> bool {
+    let rule = rule.trim().to_ascii_lowercase();
+    if rule.is_empty() {
+        return false;
+    }
+    if rule == "<local>" {
+        return !host.contains('.') && !host.contains(':');
+    }
+    let (pattern_host, pattern_port) = split_override_host_port(&rule);
+    if let Some(expected_port) = pattern_port {
+        let Some(actual_port) = port else {
+            return false;
+        };
+        if actual_port.to_string() != expected_port {
+            return false;
+        }
+    }
+    wildcard_matches(pattern_host, host)
+}
+
+fn translate_override_to_no_proxy(rule: &str) -> Option<String> {
+    let lower = rule.trim().to_ascii_lowercase();
+    let (host, port) = split_override_host_port(&lower);
+    // libcurl's `NO_PROXY` matches hostnames only; emitting `host:port` never matches, and
+    // stripping the port would widen the bypass to every port on that host.
+    if port.is_some() || host.is_empty() {
+        return None;
+    }
+    if let Some(suffix) = host.strip_prefix("*.") {
+        if !suffix.contains(['*', '?']) && !suffix.is_empty() {
+            return Some(format!(".{suffix}"));
+        }
+        return None;
+    }
+    if !host.contains(['*', '?']) {
+        return Some(host.to_owned());
+    }
+    // Translate trailing octet IPv4 globs (e.g. `10.*`, `10.*.*.*`, `192.168.*`) into CIDR for Cargo/libcurl.
+    let mut parts: Vec<&str> = host.split('.').collect();
+    let total = parts.len();
+    if (2..=4).contains(&total) && parts.last() == Some(&"*") {
+        while parts.last() == Some(&"*") {
+            parts.pop();
+        }
+        if !parts.is_empty() && parts.iter().all(|p| p.parse::<u8>().is_ok()) {
+            let mut octets = [0u8; 4];
+            for (slot, part) in octets.iter_mut().zip(&parts) {
+                *slot = part.parse::<u8>().ok()?;
+            }
+            let bits = parts.len() * 8;
+            return Some(format!(
+                "{}.{}.{}.{}/{bits}",
+                octets[0], octets[1], octets[2], octets[3]
+            ));
+        }
+    }
+    None
+}
+
+fn merge_no_proxy(
+    existing_upper: Option<&str>,
+    existing_lower: Option<&str>,
+    windows: Option<&str>,
+) -> Option<String> {
+    let mut entries: Vec<String> = Vec::new();
+    for raw in [existing_upper, existing_lower, windows]
+        .into_iter()
+        .flatten()
+    {
+        for item in raw.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+            if item == "*" {
+                return Some("*".into());
+            }
+            if !entries.iter().any(|existing| existing == item) {
+                entries.push(item.to_owned());
+            }
+        }
+    }
+    (!entries.is_empty()).then(|| entries.join(","))
+}
+
+fn has_env(names: &[&str]) -> bool {
+    names.iter().any(|name| {
+        std::env::var(name)
+            .ok()
+            .is_some_and(|v| !v.trim().is_empty())
+    })
+}
+
+fn has_proxy_env() -> bool {
+    has_env(&[
+        "HTTPS_PROXY",
+        "https_proxy",
+        "HTTP_PROXY",
+        "http_proxy",
+        "ALL_PROXY",
+        "all_proxy",
+    ])
+}
+
+#[cfg(windows)]
+fn read_windows_proxy() -> Option<WindowsProxy> {
+    use winreg::enums::{HKEY_CURRENT_USER, KEY_READ};
+    use winreg::RegKey;
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let key = hkcu
+        .open_subkey_with_flags(
+            r"Software\Microsoft\Windows\CurrentVersion\Internet Settings",
+            KEY_READ,
+        )
+        .ok()?;
+    let enabled: u32 = key.get_value("ProxyEnable").ok()?;
+    if enabled != 1 {
+        return None;
+    }
+    let server: String = key.get_value("ProxyServer").ok()?;
+    let overrides: Option<String> = key.get_value("ProxyOverride").ok();
+    parse_windows_proxy(&server, overrides.as_deref())
+}
+
+#[cfg(windows)]
+fn windows_proxy() -> Option<WindowsProxy> {
+    let mut cache = WINDOWS_PROXY.lock().unwrap_or_else(|e| e.into_inner());
+    let now = Instant::now();
+    if let Some((checked, value)) = cache.as_ref() {
+        if now.duration_since(*checked) < WINDOWS_CACHE_TTL {
+            return value.clone();
+        }
+    }
+    let read = read_windows_proxy();
+    *cache = Some((now, read.clone()));
+    read
+}
+
+#[cfg(not(windows))]
+fn windows_proxy() -> Option<WindowsProxy> {
+    None
+}
+
+/// The proxy address to reach `url` through: the launcher's setting, else the environment's,
+/// else Windows' manual proxy setting, unless `url` is a local address or bypassed.
+pub fn spec_for(url: &str) -> Option<String> {
+    horizon_port_pack::net::scheme_of(url)?;
+    // Publish settings on the first request even when startup hasn't announced them yet.
+    setting();
+    horizon_port_pack::net::spec_for(url)
+}
+
+fn system_proxy_for(url: &str) -> Option<String> {
+    if has_proxy_env() {
+        return None;
+    }
+    windows_proxy()?.spec_for(url, horizon_port_pack::net::scheme_of(url)?)
+}
+
+/// Sanitized Windows manual proxy label for the Settings row when it is the active source.
+pub fn windows_proxy_display() -> Option<String> {
+    if setting().is_some() || has_proxy_env() {
+        return None;
+    }
+    windows_proxy()?.display()
+}
+
+/// Proxy environment variables for child tools (Cargo) when neither the launcher setting
+/// nor the caller's environment sets a proxy.
+pub fn system_program_env() -> Vec<(&'static str, String)> {
+    if setting().is_some() || has_proxy_env() {
+        return Vec::new();
+    }
+    windows_proxy().map_or_else(Vec::new, |win| win.program_env())
 }
 
 /// The proxy to reach `url` through: `spec_for`'s address, read as one.
@@ -165,6 +579,7 @@ fn publish(set: &MutexGuard<'static, ProxyState>) {
         *SHARED_TLS_CONFIG.lock().unwrap_or_else(|e| e.into_inner()) = Some(config.clone());
         horizon_port_pack::net::set_tls_config(Some(config));
     }
+    horizon_port_pack::net::register_system_proxy(system_proxy_for);
     horizon_port_pack::net::set_proxy(proxy);
 }
 
@@ -604,5 +1019,144 @@ v+c=
         announce(None, None);
         assert_eq!(trusted, Ok(200));
         assert!(get().is_err(), "removing the certificate must take effect");
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn modpack_downloads_use_the_launchers_windows_proxy_and_exceptions() {
+        // Isolate the shared launcher settings, registry cache and inherited proxy variables.
+        const CHILD: &str = "HORIZON_TEST_MODPACK_WINDOWS_PROXY";
+        if std::env::var_os(CHILD).is_none() {
+            let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+            for name in ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"] {
+                child.env_remove(name);
+            }
+            let status = child
+                .env(CHILD, "1")
+                .env("NO_PROXY", "direct.example")
+                .args([
+                    "--exact",
+                    std::thread::current().name().unwrap(),
+                    "--include-ignored",
+                ])
+                .status()
+                .unwrap();
+            assert!(status.success());
+            return;
+        }
+        announce(None, None);
+        let proxy = parse_windows_proxy("https=proxy.example:8080", Some("*.internal.example"));
+        *WINDOWS_PROXY.lock().unwrap() = Some((Instant::now(), proxy));
+        let jar = "https://cdn.modrinth.com/mod.jar";
+        let imported = horizon_port_pack::net::spec_for;
+        assert_eq!(imported(jar).as_deref(), Some("http://proxy.example:8080"));
+        assert_eq!(imported(jar), spec_for(jar));
+        assert_eq!(imported("https://mirror.internal.example/mod.jar"), None);
+        assert_eq!(imported("https://direct.example/mod.jar.sha1"), None);
+        assert_eq!(imported("https://localhost/mod.jar"), None);
+        announce(Some("http://manual.example:3128".into()), None);
+        assert_eq!(imported(jar).as_deref(), Some("http://manual.example:3128"));
+    }
+
+    #[test]
+    fn parses_windows_proxy_forms_overrides_and_cargo_env() {
+        let single = parse_windows_proxy(
+            "127.0.0.1:7890",
+            Some("<local>;*.corp.local;10.*;192.168.*.*"),
+        )
+        .expect("single host:port");
+        assert_eq!(
+            single.spec_for("https://dl.playhorizon.dev/x", "https"),
+            Some("http://127.0.0.1:7890".into())
+        );
+        assert_eq!(single.spec_for("http://intranet/status", "http"), None);
+        assert_eq!(
+            single.spec_for("https://git.corp.local/repo", "https"),
+            None
+        );
+        assert_eq!(single.spec_for("http://10.0.0.5/api", "http"), None);
+        assert_eq!(single.spec_for("http://192.168.1.9/api", "http"), None);
+        assert_eq!(
+            single.no_proxy_env().as_deref(),
+            Some("localhost,127.0.0.1,::1,.corp.local,10.0.0.0/8,192.168.0.0/16")
+        );
+
+        let typed = parse_windows_proxy(
+            "http=proxy-a:8080;https=proxy-b:8443;socks=proxy-s:1080",
+            Some("internal.example:8443;*.skip.test"),
+        )
+        .expect("per-scheme list");
+        assert_eq!(
+            typed.spec_for("http://example.com/", "http"),
+            Some("http://proxy-a:8080".into())
+        );
+        assert_eq!(
+            typed.spec_for("https://example.com/", "https"),
+            Some("http://proxy-b:8443".into())
+        );
+        assert_eq!(
+            typed.spec_for("https://internal.example:8443/", "https"),
+            None
+        );
+        assert_eq!(
+            typed.spec_for("https://internal.example:443/", "https"),
+            Some("http://proxy-b:8443".into())
+        );
+        assert_eq!(
+            typed.program_env_with(None, None),
+            vec![
+                ("HTTP_PROXY", "http://proxy-a:8080".into()),
+                ("HTTPS_PROXY", "http://proxy-b:8443".into()),
+                ("NO_PROXY", ".skip.test".into()),
+            ]
+        );
+        assert_eq!(
+            typed.program_env_with(Some("other.example"), None),
+            vec![
+                ("HTTP_PROXY", "http://proxy-a:8080".into()),
+                ("HTTPS_PROXY", "http://proxy-b:8443".into()),
+                ("NO_PROXY", "other.example,.skip.test".into()),
+            ]
+        );
+        assert_eq!(
+            typed.program_env_with(None, Some("lower.example,.skip.test")),
+            vec![
+                ("HTTP_PROXY", "http://proxy-a:8080".into()),
+                ("HTTPS_PROXY", "http://proxy-b:8443".into()),
+                ("NO_PROXY", "lower.example,.skip.test".into()),
+                ("no_proxy", "lower.example,.skip.test".into()),
+            ]
+        );
+        assert_eq!(typed.program_env_with(Some("*"), None), Vec::new());
+
+        let bypass_all =
+            parse_windows_proxy("127.0.0.1:7890", Some("localhost;*")).expect("wildcard bypass");
+        assert_eq!(bypass_all.no_proxy_env().as_deref(), Some("*"));
+        assert_eq!(bypass_all.program_env_with(None, None), Vec::new());
+        assert_eq!(
+            bypass_all.program_env_with(Some("other.example"), None),
+            Vec::new()
+        );
+
+        let socks = parse_windows_proxy("socks=127.0.0.1:1080", None).expect("socks only");
+        assert_eq!(
+            socks.spec_for("https://dl.playhorizon.dev/", "https"),
+            Some("socks5://127.0.0.1:1080".into())
+        );
+        assert_eq!(
+            socks.program_env_with(None, None),
+            vec![
+                ("HTTP_PROXY", "socks5h://127.0.0.1:1080".into()),
+                ("HTTPS_PROXY", "socks5h://127.0.0.1:1080".into()),
+            ]
+        );
+
+        assert_eq!(
+            parse_windows_proxy("http://user:secret@proxy.example:3128", None)
+                .and_then(|p| p.display()),
+            Some("http://proxy.example:3128".into())
+        );
+        assert_eq!(parse_windows_proxy("   ", None), None);
+        assert_eq!(parse_windows_proxy("http://", None), None);
     }
 }
