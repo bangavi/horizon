@@ -52,6 +52,56 @@ fn a_hoglin_throws_only_a_target_it_hurt() {
     assert_eq!(game.player.as_ref().unwrap().velocity, Vec3::ZERO);
 }
 
+/// Vanilla throws inside the attacker's tick, so a pig that ticks after the zoglin rises in the
+/// tick the blow lands, and one the blow cannot hurt never does.
+#[test]
+#[ignore = "daily"]
+fn a_throw_moves_its_target_in_the_tick_of_the_blow() {
+    for refused in [false, true] {
+        crate::game::native_entity_refs::tests::with_game(|game| {
+            game.world.health_rules.difficulty = Difficulty::Normal;
+            game.set_allow_commands(true);
+            for (x, z) in (-1..=1).flat_map(|x| (-1..=1).map(move |z| (x, z))) {
+                let mut chunk = horizon_client::chunk::Chunk::empty(x, z);
+                chunk.lit = true;
+                game.world.chunks.insert((x, z), std::sync::Arc::new(chunk));
+            }
+            assert!(game.run_command("fill -16 63 -16 31 63 31 stone"));
+            for (id, kind, z) in [(41, "minecraft:zoglin", 2.0), (42, "minecraft:pig", 0.5)] {
+                spawn(game, id, kind, Vec3::new(0.5, 64.0, z));
+                let m = game.mobs.iter_mut().find(|m| m.id == id).unwrap();
+                m.invulnerable_flag = refused;
+                horizon_client::mobs::ai::register(m);
+            }
+            let pig = |game: &Game<'_>| {
+                let pig = game.mobs.iter().find(|m| m.id == 42).unwrap();
+                (pig.position.y, pig.health)
+            };
+            game.audio.capture = Some(Vec::new());
+            let mut struck = false;
+            for _ in 0..200 {
+                let (before, health) = pig(game);
+                game.tick_mobs().unwrap();
+                let (after, left) = pig(game);
+                if refused {
+                    assert_eq!((after, left), (before, health));
+                    let heard = game.audio.capture.as_ref().unwrap();
+                    struck = heard
+                        .iter()
+                        .any(|s| s.event == "minecraft:entity.zoglin.attack");
+                } else if left < health {
+                    assert!(after > before, "from {before} to {after}");
+                    struck = true;
+                }
+                if struck {
+                    break;
+                }
+            }
+            assert!(struck, "the zoglin never attacked");
+        });
+    }
+}
+
 /// `Mob.doHurtTarget` ends with `playAttackSound` inside `if (wasHurt)`: a bite
 /// the hurt cooldown or an invulnerable mob refuses is silent.
 #[test]
@@ -101,19 +151,22 @@ fn an_attack_is_heard_only_when_it_hurt() {
 
 /// `Hoglin.blockedByItem`: a blow a shield takes whole hurts nobody, but an
 /// adult still throws the defender: 1 attack knockback times 0.2 to 0.7
-/// sideways and up to half of it up. A baby does not.
+/// sideways and up to half of it up, also with the hit that breaks the shield. A baby does not.
 #[test]
 #[ignore = "daily"]
 fn a_hoglin_throws_the_player_who_blocks_it() {
     let mut resources = None;
     let mut game = crate::game::game_tests::tests::server_game(&mut resources);
     game.world.health_rules.difficulty = Difficulty::Normal;
-    for baby in [false, true] {
+    for (baby, wear) in [(false, 0), (true, 0), (false, 335)] {
         game.mobs.clear();
         game.creative = false;
         game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 64.0, 0.5)).unwrap());
         game.yaw = 0.0;
-        game.offhand = Some(ItemStack::new("minecraft:shield", 1));
+        game.offhand = Some(ItemStack {
+            damage: wear,
+            ..ItemStack::new("minecraft:shield", 1)
+        });
         // `BlocksAttacks.blockDelayTicks` of the shield: 0.25s.
         game.using = Some((super::super::shield::OFFHAND_SLOT, 5));
         let id = hoglin(&mut game, 41);
@@ -124,6 +177,11 @@ fn a_hoglin_throws_the_player_who_blocks_it() {
         strike(&mut game, id, Who::Player);
         let player = game.player.as_ref().unwrap();
         assert_eq!(player.health.health(), 20.0, "the shield took it all");
+        assert_eq!(
+            game.offhand.is_none(),
+            wear > 0,
+            "the last point of wear breaks it"
+        );
         let v = player.velocity;
         if baby {
             assert_eq!(v, Vec3::ZERO);

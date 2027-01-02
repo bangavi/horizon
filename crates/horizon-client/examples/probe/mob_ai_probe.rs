@@ -1684,7 +1684,6 @@ pub fn main() -> horizon_client::Result<()> {
                         traces.push(format!("{t} trace {i} {line}"));
                     }
                 }
-                horizon_client::mobs::take_mob_pushes(&mut events, from, &mut pushes);
                 if !alive {
                     m.removed = true;
                 }
@@ -1768,7 +1767,7 @@ pub fn main() -> horizon_client::Result<()> {
                     }
                     k += 1;
                 }
-                // A hoglin's throw of a mob its blow hurt.
+                // Its pushes of other mobs, a hoglin's throw with them: the blow above settled it.
                 horizon_client::mobs::take_mob_pushes(&mut events, from, &mut pushes);
                 // `Bee.doHurtTarget`: the game applies the stinger, the poison
                 // and the sound only when the sting landed (the scenario's

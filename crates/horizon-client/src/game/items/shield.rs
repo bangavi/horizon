@@ -241,13 +241,12 @@ impl Game<'_> {
         // emptied it finds no BLOCKS_ATTACKS there, so `onBlocked` does not run
         // and `hurtServer`'s else branch broadcasts instead. Only a hit that
         // was blocked owes that here; the others broadcast already.
-        if self.stack_in(slot).is_none() {
+        let broke = self.stack_in(slot).is_none();
+        if broke {
             if outcome.sound {
                 self.broadcast_hurt_damage(source);
             }
-            return;
-        }
-        if outcome.sound
+        } else if outcome.sound
             && let Some(sound) = &component.block_sound
         {
             let pitch = 0.8 + self.world.random.next_float() * 0.4;
@@ -257,7 +256,8 @@ impl Game<'_> {
         if !outcome.blocking_item_used {
             return;
         }
-        // LivingEntity.blockUsingItem: only once something was stopped.
+        // LivingEntity.blockUsingItem: only once something was stopped, also by the hit that
+        // broke the item. `Player.blockUsingItem` then finds nothing left to disable.
         if outcome.blocked <= 0.0 || projectile {
             return;
         }
@@ -265,7 +265,7 @@ impl Game<'_> {
             // Another player's melee hit has no mob behind it.
             if let Some((from, disable)) = self.combat.player_attacker {
                 let fully = outcome.fully_blocked;
-                let attacker = ([from[0], from[2]], disable);
+                let attacker = ([from[0], from[2]], if broke { 0.0 } else { disable });
                 self.blocked_by_attacker(
                     &component,
                     attacker,
@@ -289,7 +289,11 @@ impl Game<'_> {
             return;
         };
         let (mx, mz) = (m.position.x, m.position.z);
-        let disable = horizon_client::mobs::spear_use::seconds_to_disable_blocking(m, self.items());
+        let disable = if broke {
+            0.0
+        } else {
+            horizon_client::mobs::spear_use::seconds_to_disable_blocking(m, self.items())
+        };
         // Ravager.blockedByItem: stunned half the time (the defender pushed
         // apart), else the defender flung away; no roar in progress.
         if m.species() == horizon_client::mobs::Species::Ravager {
