@@ -148,7 +148,7 @@ fn a_silent_or_unknown_pickup_makes_no_sound() {
         let at = [3.0, 64.0, 3.0];
         game.spawn_entity(40, 40, "minecraft:experience_orb", at, [0.0; 3]);
         let pickup = ("minecraft:entity.experience_orb.pickup".into(), at);
-        assert_eq!(heard(game, 40), [pickup.clone()]);
+        assert_eq!(heard(game, 40), std::slice::from_ref(&pickup));
         silence(game, 40, true);
         assert!(heard(game, 40).is_empty(), "a silent orb");
         silence(game, 40, false);
