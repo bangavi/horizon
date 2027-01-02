@@ -789,6 +789,7 @@ mod tests {
     #[test]
     #[ignore = "daily"]
     fn a_server_closing_or_opening_a_menu_takes_the_loading_screen_down() {
+        use crate::game::Screen;
         use horizon_client::level_loading::Reason;
         use horizon_protocol::packets::play::{self, Clientbound as C};
 
@@ -816,7 +817,7 @@ mod tests {
             game.handle_packet(C::OpenScreen(play::OpenScreen {
                 container: 3,
                 menu,
-                title: horizon_protocol::nbt::Tag::String("Kits".into()),
+                title: horizon_core::nbt::Tag::String("Kits".into()),
             }))
             .unwrap();
             assert!(!game.remote_screen_up());
