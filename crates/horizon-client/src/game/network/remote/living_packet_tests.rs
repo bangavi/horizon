@@ -21,7 +21,7 @@ fn the_death_event_kills_a_mob_but_not_another_player() {
             game.handle_packet(C::EntityEvent(play::EntityEvent { id, event: 3 }))
                 .unwrap();
         }
-        let alive = |game: &Game<'_>, id| game.mob_index.get(&game.mobs, id).unwrap().alive();
+        let alive = |game: &Game<'_>, id| game.mobs.iter().any(|m| m.id == id && m.alive());
         assert!(alive(game, 40), "the player");
         assert!(!alive(game, 41), "the zombie");
 
