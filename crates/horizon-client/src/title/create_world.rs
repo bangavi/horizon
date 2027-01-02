@@ -357,9 +357,23 @@ impl WorldOptions {
     pub fn bonus_chest(&self) -> bool {
         !self.hardcore && self.bonus_chest
     }
+    /// `WorldCreationUiState.isDebug`: whether the overworld that creation will use, which a data
+    /// pack may give any preset, is the Debug generator's.
+    fn is_debug(&self) -> bool {
+        use crate::save::WorldPreset;
+        match self.dimensions() {
+            Some(dimensions) => dimensions
+                .get("minecraft:overworld")
+                .and_then(|stem| stem.get("generator"))
+                .is_some_and(|generator| {
+                    WorldPreset::of_generator(generator) == WorldPreset::Debug
+                }),
+            None => self.preset_id() == WorldPreset::Debug.id(),
+        }
+    }
     pub fn world_gen(&self) -> crate::save::WorldGen {
         // `isGenerateStructures` and `isBonusChest`: neither in a Debug world.
-        let debug = self.preset_id() == crate::save::WorldPreset::Debug.id();
+        let debug = self.is_debug();
         crate::save::WorldGen {
             preset: self.world_type,
             structures: self.structures && !debug,

@@ -66,6 +66,16 @@ fn a_spectator_worlds_spawn_is_the_point_itself() {
         let feet = game.search_spawn([0, 80, 0], &mut None);
         assert!(matches!(feet, Ok(at) if at == Vec3::new(0.5, 80.0, 0.5)));
     });
+    // A host's level holds the mode of whoever acted last; the world's own is the hub's.
+    crate::game::native_guest_turn_tests::with_guests(|game| {
+        for (world, acted) in [(0, 3), (3, 0)] {
+            game.lan.as_mut().unwrap().hub.default_game_mode = world;
+            game.level.game_mode = acted;
+            let feet = game.search_spawn([0, 80, 0], &mut None);
+            let point = matches!(feet, Ok(at) if at == Vec3::new(0.5, 80.0, 0.5));
+            assert_eq!(point, world == 3);
+        }
+    });
 }
 
 /// Stone up to y 63, but for the chunks that fail to generate.

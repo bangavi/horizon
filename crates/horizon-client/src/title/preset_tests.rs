@@ -130,6 +130,19 @@ fn recreating_a_debug_world_preset_keeps_its_hidden_type() {
     assert_eq!(options.world_gen().preset, crate::save::WorldPreset::Debug);
     // `WorldCreationUiState.isGenerateStructures`: a Debug world has none.
     assert!(options.structures && !options.world_gen().structures);
+
+    // `WorldCreationUiState.isDebug` asks the overworld's generator, not the preset's name: a data
+    // pack can give either to the other.
+    let mut options = options;
+    options.preset_dimensions = None;
+    for (generator, structures) in [("minecraft:noise", true), ("minecraft:debug", false)] {
+        let generator = Tag::compound([("type", Tag::String(generator.into()))]);
+        let stem = Tag::compound([("generator", generator)]);
+        let dimensions = Tag::compound([("minecraft:overworld", stem)]);
+        let id = options.preset_id().to_owned();
+        options.presets.insert(id, dimensions);
+        assert_eq!(options.world_gen().structures, structures);
+    }
 }
 
 fn recreate_builtin_preset_for_edit(f: &mut Fixture, preset: crate::save::WorldPreset) -> Tag {
