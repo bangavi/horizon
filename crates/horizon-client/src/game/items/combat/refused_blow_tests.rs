@@ -60,27 +60,28 @@ fn a_throw_moves_its_target_in_the_tick_of_the_blow() {
     for refused in [false, true] {
         crate::game::native_entity_refs::tests::with_game(|game| {
             game.world.health_rules.difficulty = Difficulty::Normal;
-            game.build_registries();
-            game.set_allow_commands(true);
+            game.options.dedicated = Some(Vec::new());
             for (x, z) in (-1..=1).flat_map(|x| (-1..=1).map(move |z| (x, z))) {
                 let mut chunk = horizon_client::chunk::Chunk::empty(x, z);
                 chunk.lit = true;
                 game.world.chunks.insert((x, z), std::sync::Arc::new(chunk));
-                let at = horizon_core::position::ChunkPos::new(x, z);
-                game.block_ticks.add_empty_chunk(at).unwrap();
             }
-            assert!(game.run_command("forceload add -16 -16 31 31"));
             let stone = (game.pack.assets.registry)
                 .default_state("minecraft:stone")
                 .unwrap();
             for (x, z) in (-16..32).flat_map(|x| (-16..32).map(move |z| (x, z))) {
                 game.world.set(x, 63, z, stone).unwrap();
             }
-            game.tickets.update(None);
+            // Far below, for the chunks to tick.
+            game.player = Some(PlayerMotion::new(game.motion, Vec3::ZERO).unwrap());
+            crate::game::native_entity_refs::tests::bind_local_player(game, 20, 123);
             for (id, kind, z) in [(41, "minecraft:zoglin", 2.0), (42, "minecraft:pig", 0.5)] {
                 spawn(game, id, kind, Vec3::new(0.5, 64.0, z));
                 let m = game.mobs.iter_mut().find(|m| m.id == id).unwrap();
+                m.on_ground = true;
+                m.attrs.attack_knockback = 1.0;
                 horizon_client::mobs::ai::register(m);
+                m.ai.target = (id == 41).then_some(Who::Mob(42));
             }
             let pig = |game: &Game<'_>| {
                 let pig = game.mobs.iter().find(|m| m.id == 42).unwrap();
@@ -94,6 +95,7 @@ fn a_throw_moves_its_target_in_the_tick_of_the_blow() {
                     let pig = game.mobs.iter_mut().find(|m| m.id == 42).unwrap();
                     (pig.invulnerable, pig.last_hurt) = (20, 100.0);
                 }
+                game.world.game_time += 1;
                 game.tick_mobs().unwrap();
                 let (after, left) = pig(game);
                 if refused {
@@ -110,7 +112,10 @@ fn a_throw_moves_its_target_in_the_tick_of_the_blow() {
                     break;
                 }
             }
-            assert!(struck, "the zoglin never attacked, refused: {refused}");
+            let mobs: Vec<_> = (game.mobs.iter())
+                .map(|m| (m.id, m.position, m.ai.target))
+                .collect();
+            assert!(struck, "no blow, refused: {refused}, {mobs:?}");
         });
     }
 }
