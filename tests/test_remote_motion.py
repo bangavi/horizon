@@ -98,23 +98,23 @@ fn main() {
     game.dropped.push(Entity { id: 43, ..Entity::default() });
     // AddEntity initial motion and subsequent SetEntityMotion share this handler.
     for motion in [[0.12, -0.04, 0.08], [-0.05, 0.03, 0.2], [0.0; 3]] {
-        game.remote_motion(42, motion);
+        game.remote_motion(42, motion, true);
         assert_eq!(game.mobs[0].velocity, Vec3::new(motion[0], motion[1], motion[2]));
         assert_eq!(game.dropped[0].velocity, Vec3::default());
     }
-    game.remote_motion(43, [0.1, 0.2, 0.3]);
+    game.remote_motion(43, [0.1, 0.2, 0.3], true);
     assert_eq!(game.dropped[0].velocity, Vec3::new(0.1, 0.2, 0.3));
     game.carts.push(Entity { id: 44, ..Entity::default() });
-    game.remote_motion(44, [-0.7, 0.25, 1.5]);
+    game.remote_motion(44, [-0.7, 0.25, 1.5], true);
     assert_eq!(game.carts[0].velocity, Vec3::new(-0.7, 0.25, 1.5));
     game.boats.push(Entity { id: 47, ..Entity::default() });
-    game.remote_motion(47, [0.25, 0.4, -0.15]);
+    game.remote_motion(47, [0.25, 0.4, -0.15], true);
     assert_eq!(game.boats[0].velocity, Vec3::new(0.25, 0.4, -0.15));
     game.resident_entities.general.rows.push(Entity { id: 48, ..Entity::default() });
-    game.remote_motion(48, [0.125, -0.5, 0.25]);
+    game.remote_motion(48, [0.125, -0.5, 0.25], true);
     assert_eq!(game.resident_entities.general.rows[0].velocity, Vec3::new(0.125, -0.5, 0.25));
     assert_eq!(game.boats[0].velocity, Vec3::new(0.25, 0.4, -0.15));
-    game.remote_motion(999, [1.0; 3]); // Untracked entity is harmless.
+    game.remote_motion(999, [1.0; 3], true); // Untracked entity is harmless.
     assert_eq!(game.resident_entities.general.rows[0].velocity, Vec3::new(0.125, -0.5, 0.25));
     // AbstractArrow.lerpMotion: life restarts on any motion; only a non-zero
     // motion takes a stuck arrow or trident out of its block.
@@ -122,20 +122,26 @@ fn main() {
         id, stuck: true, arrow: Some(ArrowState { in_ground: true, life: 600 }), ..Entity::default()
     };
     game.creatures.projectiles.push(stuck_arrow(46));
-    game.remote_motion(46, [0.0; 3]);
+    game.remote_motion(46, [0.0; 3], true);
     let a = &game.creatures.projectiles[0];
     assert!(a.stuck && a.arrow.as_ref().unwrap().in_ground);
     assert_eq!(a.arrow.as_ref().unwrap().life, 0);
     game.creatures.projectiles[0].arrow.as_mut().unwrap().life = 600;
-    game.remote_motion(46, [0.0, 0.5, 0.0]);
+    // A teleport sets the motion alone.
+    game.remote_motion(46, [0.0, 0.25, 0.0], false);
+    let a = &game.creatures.projectiles[0];
+    assert_eq!(a.velocity, Vec3::new(0.0, 0.25, 0.0));
+    assert!(a.stuck && a.arrow.as_ref().unwrap().in_ground);
+    assert_eq!(a.arrow.as_ref().unwrap().life, 600);
+    game.remote_motion(46, [0.0, 0.5, 0.0], true);
     let a = &game.creatures.projectiles[0];
     assert!(!a.stuck && !a.arrow.as_ref().unwrap().in_ground);
     assert_eq!(a.arrow.as_ref().unwrap().life, 0);
     game.tridents.push(Entity { id: 45, in_ground: true, in_ground_time: 30, ..Entity::default() });
-    game.remote_motion(45, [0.0; 3]);
+    game.remote_motion(45, [0.0; 3], true);
     assert!(game.tridents[0].in_ground);
     assert_eq!(game.tridents[0].in_ground_time, 0);
-    game.remote_motion(45, [0.1, 0.0, 0.0]);
+    game.remote_motion(45, [0.1, 0.0, 0.0], true);
     assert!(!game.tridents[0].in_ground);
 }
 '''.replace("METHOD", source[start:end].replace("pub(super) fn", "fn").replace("_body(", "("))
