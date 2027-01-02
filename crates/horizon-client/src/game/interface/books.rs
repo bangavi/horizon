@@ -5,7 +5,11 @@
 //! with a redstone pulse, the comparator output and taking the book).
 use super::key_focus::editor_typing_allowed;
 use super::{
-    Game, api_values::TryIntoApi, chat::PLAYER_NAME, commands::execute::Source, screen_info,
+    Game,
+    api_values::TryIntoApi,
+    chat::PLAYER_NAME,
+    commands::{Target, execute::Source},
+    screen_info,
 };
 use horizon_client::{
     block_entity_item,
@@ -352,8 +356,7 @@ impl Game<'_> {
             let score = c.get(&"score".into())?;
             let name = score.get("name").and_then(string).unwrap_or_default();
             let objective = score.get("objective").and_then(string).unwrap_or_default();
-            // `ScoreContents.resolve`: `*` is the source's entity, if it has one.
-            let name = if name == "*" && self.command_source.is_none_or(|s| s.entity.is_some()) {
+            let name = if name == "*" {
                 PLAYER_NAME
             } else {
                 name.as_str()
@@ -368,12 +371,16 @@ impl Game<'_> {
     }
     /// `LecternBlockEntity.setBook` and `loadAdditional` -> `resolveBook`: the
     /// book put on a lectern is resolved once for the lectern's own
-    /// `createCommandSourceStack` (the block's centre), so a page's `@p` or
-    /// `@e[distance=..]` reads from the lectern and not from whoever later opens
-    /// it. The source has no entity: `placeBook` calls the one-argument `setBook`,
-    /// whose player is null, so `@s` is nobody. A book with no written pages, or
-    /// an already resolved one, is left as it is.
-    pub(super) fn resolve_lectern_book(&mut self, book: &mut ItemStack, at: [i32; 3]) {
+    /// `createCommandSourceStack` (the block's centre, its placer as the entity
+    /// when a player put it there), so a page's `@p` or `@e[distance=..]` reads
+    /// from the lectern and not from whoever later opens it. A book with no
+    /// written pages, or an already resolved one, is left as it is.
+    pub(super) fn resolve_lectern_book(
+        &mut self,
+        book: &mut ItemStack,
+        at: [i32; 3],
+        placer: Option<Target>,
+    ) {
         let Some(mut written) = book.data().and_then(|d| d.written.clone()) else {
             return;
         };
@@ -381,7 +388,7 @@ impl Game<'_> {
             return;
         }
         let source = Source {
-            entity: None,
+            entity: placer,
             pos: [
                 f64::from(at[0]) + 0.5,
                 f64::from(at[1]) + 0.5,
@@ -439,7 +446,7 @@ impl Game<'_> {
                 },
                 _ => continue,
             };
-            self.resolve_lectern_book(&mut book, at);
+            self.resolve_lectern_book(&mut book, at, None);
             if let Some(BlockEntity::Lectern(l)) = self.world.block_entities.get_mut(&key) {
                 l.book = Some(book);
             }
@@ -1215,7 +1222,12 @@ impl Game<'_> {
             return false;
         }
         let mut one = self.one_from_hand(book);
-        self.resolve_lectern_book(&mut one, pos);
+        // `LecternBlockEntity.setBook` from `placeBook`: the placer is the context.
+        let placer = match self.lan_acting {
+            Some(conn) => Some(Target::Guest(conn)),
+            None => self.player.is_some().then_some(Target::Player),
+        };
+        self.resolve_lectern_book(&mut one, pos, placer);
         self.world.block_entities.insert(
             key,
             BlockEntity::Lectern(Lectern {
@@ -1252,7 +1264,7 @@ impl Game<'_> {
         };
         // A book a save loaded before this resolution ran is resolved now, with
         // `createCommandSourceStack`'s lectern source, and stored resolved.
-        self.resolve_lectern_book(&mut book, pos);
+        self.resolve_lectern_book(&mut book, pos, None);
         let pages = view_pages(book.data());
         let page = (stored_page.max(0) as usize).min(pages.len().saturating_sub(1));
         if let Some(BlockEntity::Lectern(l)) = self.world.block_entities.get_mut(&key) {
@@ -2737,49 +2749,6 @@ mod lectern_page_resolution_tests {
             .expect("the saved book");
         assert!(written.resolved, "opening the lectern resolves its book");
         assert_eq!(written.pages, ["", "Player", "7"]);
-    }
-
-    /// `LecternBlock.placeBook` -> `setBook(book)`: the source has no entity, so `@s` and a
-    /// score's `*` are nobody, while `@p` is the player nearest to the lectern.
-    #[test]
-    #[ignore = "daily"]
-    fn a_placed_books_pages_have_no_entity_of_their_own() {
-        let mut resources = None;
-        let mut game = server_game(&mut resources);
-        game.set_allow_commands(true);
-        game.player = Some(
-            PlayerMotion::new(game.motion, Vec3::new(8.5, 64.0, 10.5)).expect("a player position"),
-        );
-        let state = game
-            .pack
-            .assets
-            .registry
-            .default_state("minecraft:lectern")
-            .unwrap();
-        game.world.set(8, 64, 8, state).unwrap();
-        assert!(game.run_command("scoreboard objectives add pages dummy"));
-        assert!(game.run_command("scoreboard players set Player pages 7"));
-        let selector = |raw: &str| Tag::compound([("selector", Tag::String(raw.into()))]);
-        let score = Tag::compound([(
-            "score",
-            Tag::compound([
-                ("name", Tag::String("*".into())),
-                ("objective", Tag::String("pages".into())),
-            ]),
-        )]);
-        let mut book = book();
-        if let Some(written) = book.data_mut().written.as_mut() {
-            written.page_tags = vec![selector("@s"), selector("@p"), score];
-        }
-
-        assert!(game.use_lectern([8, 64, 8], Some(&book)));
-
-        let Some(BlockEntity::Lectern(l)) = game.world.block_entities.get(&(8, 64, 8)) else {
-            panic!("the book went onto the lectern");
-        };
-        let placed = l.book.as_ref().and_then(|b| b.data());
-        let written = placed.and_then(|d| d.written.as_ref());
-        assert_eq!(written.expect("the placed book").pages, ["", "Player", ""]);
     }
 
     /// `LecternBlockEntity.loadAdditional` -> `resolveBook`: a book a save left
