@@ -142,6 +142,13 @@ impl Game<'_> {
         self.finish_arrow_hit(p.clone(), outcome);
         true
     }
+    /// Whether `id` is an item frame, painting, cushion or leash knot.
+    pub(in crate::game) fn is_attached(&self, id: u32) -> bool {
+        self.item_frames.iter().any(|f| f.id == id)
+            || self.paintings.iter().any(|p| p.id == id)
+            || self.cushions.iter().any(|c| c.id == id)
+            || self.knot_boxes().any(|(knot, _)| knot == id)
+    }
     /// `hurtServer` of the item frame, painting, cushion or leash knot `id` for a
     /// projectile's hit: whether it took the hit, or `None` when `id` is none of them.
     pub(in crate::game) fn hurt_attached(
@@ -258,11 +265,14 @@ pub(in crate::game) fn direct_damage_type(p: &Projectile) -> &'static str {
 
 /// Whether the projectile's `onHitEntity` calls `hurtServer` on what it struck. A
 /// potion, a bottle and a dragon fireball only burst, and `LlamaSpit` needs its owner.
+/// A large fireball and a wither skull hurt it in `direct_hit_breaks`, before they explode.
 fn hurts_what_it_hits(p: &Projectile) -> bool {
     match p.kind {
         ProjectileKind::Potion(..)
         | ProjectileKind::ExperienceBottle
-        | ProjectileKind::DragonFireball => false,
+        | ProjectileKind::DragonFireball
+        | ProjectileKind::LargeFireball { .. }
+        | ProjectileKind::WitherSkull { .. } => false,
         ProjectileKind::LlamaSpit => p.owner.is_some(),
         _ => true,
     }
