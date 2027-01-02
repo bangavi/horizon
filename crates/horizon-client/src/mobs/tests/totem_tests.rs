@@ -129,7 +129,14 @@ fn a_blow_a_totem_takes_makes_no_hurt_or_death_sound() {
             .filter(|e| matches!(e, MobEvent::Sound(..) | MobEvent::SourcedSound(..)))
             .count()
     };
-    let mut saved = fox();
+    let witch = || {
+        let mut m = fox();
+        let kind = Arc::make_mut(&mut m.kind);
+        kind.id = "minecraft:witch".into();
+        kind.species = Species::Witch;
+        m
+    };
+    let mut saved = witch();
     saved.ambient_timer = 5;
     saved
         .extra
@@ -139,7 +146,7 @@ fn a_blow_a_totem_takes_makes_no_hurt_or_death_sound() {
     assert_eq!(sounds(&saved), 0);
     assert_eq!(saved.ambient_timer, 5);
 
-    let mut killed = fox();
+    let mut killed = witch();
     assert!(killed.damage(level, 1000.0, Damage::of(DamageKind::Generic)));
     assert_eq!(sounds(&killed), 1, "the death sound");
 }
