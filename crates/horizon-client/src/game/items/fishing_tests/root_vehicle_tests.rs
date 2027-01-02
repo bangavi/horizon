@@ -334,7 +334,7 @@ fn a_hook_stays_on_the_part_of_a_dragon_that_dies() {
             game.tick_fishing();
             let on_body = Vec3::new(4.5, 72.4, 0.5);
             assert_eq!(game.hook.as_ref().unwrap().position, on_body);
-            game.dragon.take();
+            game.dragon.remove(500);
             for _ in 0..3 {
                 game.tick_fishing();
             }
