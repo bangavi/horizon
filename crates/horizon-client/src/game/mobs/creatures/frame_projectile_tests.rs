@@ -334,7 +334,8 @@ fn an_arrow_bounces_off_a_falling_block() {
 }
 
 /// Vanilla ticks its entities one after the other, so what the first shot of a tick breaks is
-/// gone for the second (`Entity.canBeHitByProjectile`), which flies on past it.
+/// gone for the second (`Entity.canBeHitByProjectile`), which flies on past it, and a breeze behind
+/// it turns that one away as it does any other.
 #[test]
 #[ignore = "daily"]
 fn the_second_shot_of_a_tick_flies_past_what_the_first_broke() {
@@ -356,6 +357,27 @@ fn the_second_shot_of_a_tick_flies_past_what_the_first_broke() {
             "{kind}: {flying:?}"
         );
         game.creatures.projectiles.retain(|_| false);
+
+        assert!(game.run_command("summon minecraft:cushion 2.5 64 8.5"));
+        assert!(game.run_command("summon minecraft:breeze 3.5 64 8.5 {NoAI:1b}"));
+        for _ in 0..2 {
+            assert!(game.run_command(&shot));
+        }
+        game.audio.capture = Some(Vec::new());
+        game.tick_projectiles().unwrap();
+        assert!(game.cushions.is_empty());
+        let back: Vec<_> = (game.creatures.projectiles.iter())
+            .map(|p| p.velocity.x)
+            .collect();
+        assert!(
+            matches!(back[..], [speed] if speed < 0.0),
+            "{kind}: {back:?}"
+        );
+        let heard = game.audio.capture.take().unwrap();
+        let deflects = heard.iter().filter(|s| s.event.contains("breeze.deflect"));
+        assert_eq!(deflects.count(), 1, "{kind}: {heard:?}");
+        game.creatures.projectiles.retain(|_| false);
+        game.mobs.clear();
     }
 }
 

@@ -341,6 +341,22 @@ fn a_hook_stays_on_the_part_of_a_dragon_that_dies() {
             assert_eq!(hooked(game), Some(503));
             assert_eq!(game.hook.as_ref().unwrap().position, on_body);
             assert_eq!(game.retrieve_hook(&rod), 5);
+
+            // Also when it goes right after the hook caught it.
+            let mut dragon = crate::game::dragon::Dragon::new(Vec3::new(8.5, 65.0, 0.5), 0.0, 0);
+            dragon.id = 500;
+            dragon.parts[2].0 = Vec3::new(4.5, 64.0, 0.5);
+            game.dragon.replace(dragon);
+            let mut hook = cast_hook();
+            hook.velocity = Vec3::new(2.0, 0.0, 0.0);
+            game.hook.put_back(hook);
+            game.tick_fishing();
+            assert_eq!(hooked(game), Some(503));
+            let caught_at = game.hook.as_ref().unwrap().position;
+            game.dragon.remove(500);
+            game.tick_fishing();
+            assert_eq!(hooked(game), Some(503));
+            assert_eq!(game.hook.as_ref().unwrap().position, caught_at);
         });
     });
 }

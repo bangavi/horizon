@@ -659,6 +659,8 @@ pub fn tick_fishing_extracted<H: FishingHost + ?Sized>(host: &mut H, mut h: Hook
                         }
                     }
                     EntityCollision::Hooked => {
+                        // The dragon may be gone before the next tick looks.
+                        super::in_gone_part(host, h.state, &mut h.dragon_part);
                         host.projectile_landed_event(
                             h.id,
                             Some(Who::Player),

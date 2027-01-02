@@ -119,6 +119,20 @@ pub fn remote_hook_data<H: FishingHost + ?Sized>(h: &mut H, id: u32, values: &[(
             }
         }
     }
+    // The dragon may be gone before the next tick looks (`in_gone_part`).
+    let caught = values
+        .iter()
+        .find_map(|(index, _, value)| match hooked(value) {
+            State::Hooked(part) if *index == 8 => Some(part),
+            _ => None,
+        });
+    if let Some(part) = caught.filter(|part| h.is_dragon_part(*part)) {
+        if let Some(hook) = (h.hook_slot_mut().as_mut()).filter(|hook| hook.id == id && is_remote) {
+            hook.dragon_part = Some(part);
+        } else if let Some(hook) = h.remote_hooks_mut().iter_mut().find(|hook| hook.id == id) {
+            hook.dragon_part = Some(part);
+        }
+    }
 }
 
 /// `FishingHook.handleEntityEvent(31)`: the server reeled in another

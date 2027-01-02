@@ -260,6 +260,25 @@ pub(super) fn reverse(p: &mut Projectile) {
         false,
     );
 }
+/// `Projectile.hitTargetOrDeflectSelf` at a breeze, which turns every projectile but wind charges
+/// away (`Breeze.deflection`). The same deflector again neither deflects (no draw, no sound) nor
+/// runs `onHit`; it only turns an arrow back once. Whether it deflected.
+pub(super) fn deflect_off_breeze(
+    p: &mut Projectile,
+    breeze: u32,
+    scene: &horizon_client::arrows::ArrowScene<'_>,
+) -> bool {
+    let first = p.last_deflected_by != Some(breeze);
+    if first {
+        reverse(p);
+        p.last_deflected_by = Some(breeze);
+    }
+    if p.arrow.is_some() {
+        let outcome = horizon_client::arrows::EntityHit::Deflected;
+        horizon_client::arrows::finish_entity_hit(p, scene, outcome);
+    }
+    first
+}
 /// `AbstractWindCharge.tick`: a charge whose block Y is above the level's
 /// `getMaxY() + 30` bursts where it is, whatever it would have met. `shape`
 /// is the level's own height, not the chunks' widened column
@@ -449,6 +468,12 @@ impl Game<'_> {
             crystals: Vec::new(),
         }
     }
+    /// `Breeze.onProjectileDeflect`: `level.playSound(null, breeze, BREEZE_DEFLECT, HOSTILE, 1, 1)`.
+    pub(super) fn breeze_deflect_sound(&mut self, breeze: u32, at: [f64; 3]) {
+        let sound = LevelSound::new("minecraft:entity.breeze.deflect", at, 1.0, 1.0)
+            .in_source(SoundSource::Hostile);
+        self.play_bound_sound(sound, breeze, None);
+    }
     /// The hit to resolve for `p`. Vanilla ticks its entities one after the
     /// other, so a projectile never meets what an earlier one of the same tick
     /// broke (`Entity.canBeHitByProjectile`: alive): it flies on to the next
@@ -486,7 +511,30 @@ impl Game<'_> {
         }
         // The first run of this tick already gave its shoot event and its bubbles.
         before.has_been_shot = p.has_been_shot;
-        let (mut again, keep, hit, events) = self.projectile_flight(before, false);
+        let (mut again, mut keep, mut hit, mut events) = self.projectile_flight(before, false);
+        // As in `tick_projectiles`: a breeze behind it turns it away.
+        if let Hit::Entity {
+            who: Who::Mob(breeze),
+            at,
+        } = hit
+            && !matches!(
+                again.kind,
+                ProjectileKind::WindCharge | ProjectileKind::BreezeWindCharge
+            )
+            && (self.mobs.iter()).any(|m| m.id == breeze && m.species() == Species::Breeze)
+        {
+            let rain = self.arrow_rain();
+            let deflected = deflect_off_breeze(&mut again, breeze, &self.arrow_scene(&rain));
+            drop(rain);
+            if let Some(a) = again.arrow.as_mut() {
+                let here = again.position;
+                events.extend(a.events.drain(..).map(|event| (here, event)));
+            }
+            if deflected {
+                self.breeze_deflect_sound(breeze, [at.x, at.y, at.z]);
+            }
+            (keep, hit) = (true, Hit::None);
+        }
         again.take_shoot_event();
         again.bubble_surfaces.clear();
         // One that outlives a hit, such as a piercing arrow, is still in the level.

@@ -588,21 +588,8 @@ impl Game<'_> {
                         && !wind
                         && cache.breezes.contains(&id)
                     {
-                        // `Projectile.hitTargetOrDeflectSelf`: the same
-                        // deflector again neither deflects (no draw, no
-                        // sound) nor runs `onHit`; it only turns back once.
-                        let first = p.last_deflected_by != Some(id);
-                        if first {
-                            super::wind::reverse(p);
-                            p.last_deflected_by = Some(id);
-                        }
-                        if p.arrow.is_some() {
-                            horizon_client::arrows::finish_entity_hit(
-                                p,
-                                &scene,
-                                EntityHit::Deflected,
-                            );
-                            let a = p.arrow.as_mut().expect("an arrow");
+                        let first = super::wind::deflect_off_breeze(p, id, &scene);
+                        if let Some(a) = p.arrow.as_mut() {
                             arrow_events.extend(a.events.drain(..).map(|e| {
                                 if e == horizon_client::arrows::ArrowEvent::ShootEvent {
                                     shoot_events.push((p.owner, p.guest, p.position.components()));
@@ -840,12 +827,8 @@ impl Game<'_> {
         for pos in bubble_tops {
             self.bubble_column_particles(pos);
         }
-        // Breeze.onProjectileDeflect: level.playSound(null, breeze,
-        // BREEZE_DEFLECT, HOSTILE, 1, 1).
         for (breeze, at) in deflections {
-            let sound = LevelSound::new("minecraft:entity.breeze.deflect", at, 1.0, 1.0)
-                .in_source(SoundSource::Hostile);
-            self.play_bound_sound(sound, breeze, None);
+            self.breeze_deflect_sound(breeze, at);
         }
         for (at, event) in arrow_events {
             self.arrow_event(at, event);
