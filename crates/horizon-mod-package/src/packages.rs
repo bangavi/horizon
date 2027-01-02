@@ -3,6 +3,7 @@ use crate::{Manifest, Package, icon::Icon, manifest::Rules, mod_list::NATIVE_DIR
 use std::{
     fmt,
     path::{Path, PathBuf},
+    sync::Mutex,
 };
 
 /// A schema-validated native package, not evidence that its code is compiled into a program.
@@ -44,22 +45,37 @@ impl std::error::Error for ReadError {}
 /// The packages are read as [`Rules::Built`]: an older build's mods are not refused by a rule
 /// that came after it was made, which its program applies for itself.
 pub fn adjacent_manifests(executable: &Path) -> Result<Vec<AdjacentManifest>, ReadError> {
-    crate::find(&executable.with_file_name(NATIVE_DIR))
+    let dirs: Vec<_> = crate::find(&executable.with_file_name(NATIVE_DIR))
         .into_iter()
         .filter(|path| path.is_dir())
-        .map(|path| read_as(&path, Rules::Built))
+        .collect();
+    let file_readers = Mutex::new(());
+    let read = |path: &PathBuf| read_as(path, Rules::Built, &file_readers);
+    if dirs.len() < 2 {
+        return dirs.iter().map(read).collect();
+    }
+    // Play needs every package before preparing Java jars. Keep discovery order
+    // for both the manifests and the first refusal, regardless of completion order.
+    crate::manifest::run_together(&dirs, read)
+        .into_iter()
         .collect()
 }
 
 /// The same package boundary for a known canonical path. The caller owns compiled-identity checks.
 pub fn read_native(path: &Path) -> Result<AdjacentManifest, ReadError> {
-    read_as(path, Rules::Current)
+    read_as(path, Rules::Current, &Mutex::new(()))
 }
 
-fn read_as(path: &Path, rules: Rules) -> Result<AdjacentManifest, ReadError> {
-    let package = Package::read_with(path, rules).map_err(|reason| ReadError::Package {
-        path: path.to_owned(),
-        reason,
+fn read_as(
+    path: &Path,
+    rules: Rules,
+    file_readers: &Mutex<()>,
+) -> Result<AdjacentManifest, ReadError> {
+    let package = Package::read_path(path, rules, false, file_readers).map_err(|reason| {
+        ReadError::Package {
+            path: path.to_owned(),
+            reason,
+        }
     })?;
     if !package.is_native() {
         return Err(ReadError::NotNative {
@@ -139,6 +155,8 @@ mod tests {
     fn corrupt_and_content_only_packages_report_their_path() {
         let home = Scratch::new();
         let dir = home.package("broken");
+        let later = home.package("later");
+        fs::write(later.join("horizon-mod.toml"), "also invalid").unwrap();
         fs::write(dir.join("horizon-mod.toml"), "not TOML").unwrap();
         assert!(
             matches!(adjacent_manifests(&home.0.join("engine")), Err(ReadError::Package { path, .. }) if path == dir)

@@ -653,14 +653,18 @@ impl Game<'_> {
                 let Some(m) = self.mobs.iter_mut().find(|m| m.id == id && !m.removed) else {
                     return false;
                 };
-                let revived =
-                    m.death_canceled && m.health <= 0.0 && health.min(m.attrs.max_health) > 0.0;
+                let healed = m.health <= 0.0 && health.min(m.attrs.max_health) > 0.0;
+                let revived = m.death_canceled && healed;
                 m.health = health.clamp(0.0, m.attrs.max_health);
                 m.needs_sync = true;
                 if revived {
                     m.death_canceled = false;
                     m.death_time = 0;
                     self.died.remove(&id);
+                }
+                if healed {
+                    m.slain_by = None;
+                    m.slain_body = None;
                 }
                 true
             }

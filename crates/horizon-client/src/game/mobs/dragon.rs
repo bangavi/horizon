@@ -978,6 +978,12 @@ impl Game<'_> {
 fn saved_silent(raw: Option<&Tag>) -> bool {
     raw.is_some_and(|tag| horizon_client::entity_nbt::flag(tag, "Silent"))
 }
+/// `Entity.isSilent` of a dragon: its synced flag or saved `Silent`.
+impl Game<'_> {
+    pub(super) fn dragon_entity_silent(&self, dragon: &Dragon) -> bool {
+        dragon.silent || saved_silent(self.persist.raw.get(&dragon.id))
+    }
+}
 /// Saving and loading the dragon and the crystals as chunk entities.
 impl Dragon {
     /// `Entity.firstTick`: no tick has run yet.

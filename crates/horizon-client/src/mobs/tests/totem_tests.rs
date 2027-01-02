@@ -116,6 +116,47 @@ fn a_totem_in_the_mouth_saves_a_fox() {
     );
 }
 
+/// `LivingEntity.hurtServer`: when `checkTotemDeathProtection` takes the killing blow, neither
+/// the hurt nor the death sound plays, and `Mob.playHurtSound` does not restart the ambient
+/// clock. The same blow without a totem sounds.
+#[test]
+fn a_blow_a_totem_takes_makes_no_hurt_or_death_sound() {
+    let mut test_level = crate::health::TestLevel::new(0);
+    let level = &mut test_level.level();
+    let sounds = |m: &Mob| -> Vec<String> {
+        m.outbox
+            .iter()
+            .filter_map(|e| match e {
+                MobEvent::Sound(name, ..) | MobEvent::SourcedSound(name, ..) => {
+                    Some(name.to_string())
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    let witch = || {
+        let mut m = fox();
+        let kind = Arc::make_mut(&mut m.kind);
+        kind.id = "minecraft:witch".into();
+        kind.species = Species::Witch;
+        kind.sounds = ["", "entity.witch.hurt", "entity.witch.death"];
+        m
+    };
+    let mut saved = witch();
+    saved.ambient_timer = 5;
+    saved
+        .extra
+        .set_main_hand(Some("minecraft:totem_of_undying".into()));
+    assert!(saved.damage(level, 1000.0, Damage::of(DamageKind::Generic)));
+    assert!(saved.alive());
+    assert!(sounds(&saved).is_empty());
+    assert_eq!(saved.ambient_timer, 5);
+
+    let mut killed = witch();
+    assert!(killed.damage(level, 1000.0, Damage::of(DamageKind::Generic)));
+    assert_eq!(sounds(&killed), ["entity.witch.death"]);
+}
+
 /// `getItemInHand` asks the main hand first, then the off hand.
 #[test]
 fn a_totem_in_the_off_hand_saves_a_fox_too() {

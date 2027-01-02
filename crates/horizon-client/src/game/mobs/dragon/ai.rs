@@ -861,10 +861,7 @@ impl Game<'_> {
     pub(super) fn dragon_targets(&self) -> Vec<(u32, horizon_client::mobs::TargetInfo)> {
         let target = |d: &Dragon| {
             let p = d.position;
-            let bounds = Aabb::new(
-                Vec3::new(p.x - 8.0, p.y, p.z - 8.0),
-                Vec3::new(p.x + 8.0, p.y + 8.0, p.z + 8.0),
-            );
+            let bounds = d.whole_box();
             (
                 d.id,
                 horizon_client::mobs::TargetInfo {
@@ -877,6 +874,7 @@ impl Game<'_> {
                     is_player: false,
                     creative: false,
                     passenger: false,
+                    silent: self.dragon_entity_silent(d),
                 },
             )
         };
