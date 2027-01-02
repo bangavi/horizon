@@ -299,7 +299,9 @@ impl Game<'_> {
     pub(super) fn apply_set_health_packet(&mut self, p: &play::SetHealth) {
         // The last SetHealth's: the entity data may have brought this health already.
         let previous = self.remote.as_ref().map(|r| r.last_set_health);
-        let revived = p.health > 0.0 && previous.is_some_and(|health| health <= 0.0);
+        let revived = (self.remote.as_mut())
+            .is_some_and(|r| std::mem::replace(&mut r.health_ran_out, p.health <= 0.0))
+            && p.health > 0.0;
         let flash = self.remote.as_mut().is_some_and(|r| {
             if revived {
                 r.death_message = None;

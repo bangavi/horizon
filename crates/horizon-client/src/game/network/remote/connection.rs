@@ -693,6 +693,7 @@ impl Game<'_> {
             entity_mirror: Default::default(),
             health: (20.0, 20, 5.0),
             last_set_health: 20.0,
+            health_ran_out: false,
             exhaustion: None,
             own_synced: Default::default(),
             flash_on_set_health: false,

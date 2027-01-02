@@ -93,12 +93,31 @@ impl Game<'_> {
             current.y + impulse[1],
             current.z + impulse[2],
         );
-        self.remote_motion_body(id, [v.x, v.y, v.z]);
+        self.remote_motion_body(id, [v.x, v.y, v.z], true);
+    }
+    /// How entity `id` moves, when it is of a kind the walk over the entity lists leaves out.
+    pub(super) fn unwalked_velocity(&self, id: i32) -> Vec3 {
+        let n = id as u32;
+        let hooks = self.remote_hooks.iter();
+        (self.potions.thrown_velocity(n))
+            .or_else(|| self.end.eye_velocity(n))
+            .or_else(|| {
+                (self.hook.as_ref())
+                    .filter(|h| h.id == n)
+                    .map(|h| h.velocity)
+            })
+            .or_else(|| hooks.into_iter().find(|h| h.id == n).map(|h| h.velocity))
+            .or_else(|| {
+                let pending = &self.remote.as_ref()?.pending_items;
+                pending.get(&id).map(|item| item.velocity)
+            })
+            .unwrap_or(Vec3::ZERO)
     }
     /// `Entity.lerpMotion` (and `recreateFromPacket`'s motion) for the
     /// entities whose own tick moves them on a client: dropped items, experience
     /// orbs, falling blocks and primed TNT.
-    pub(super) fn remote_motion_body(&mut self, id: i32, velocity: [f64; 3]) {
+    /// Without `lerp` it is `setDeltaMovement` alone, as a teleport has it.
+    pub(super) fn remote_motion_body(&mut self, id: i32, velocity: [f64; 3], lerp: bool) {
         self.remote_dragon_motion(id, velocity);
         let v = Vec3::new(velocity[0], velocity[1], velocity[2]);
         // An item, falling block, primed TNT or experience orb goes straight
@@ -169,7 +188,7 @@ impl Game<'_> {
                 p.velocity = v;
                 // AbstractArrow.lerpMotion: the stuck timer restarts, and an
                 // arrow the server set moving leaves the block it was stuck in.
-                if let Some(st) = p.arrow.as_mut() {
+                if let Some(st) = p.arrow.as_mut().filter(|_| lerp) {
                     st.life = 0;
                     if st.in_ground && v.length_squared() > 0.0 {
                         st.in_ground = false;
@@ -181,9 +200,11 @@ impl Game<'_> {
             t.velocity = v;
             // AbstractArrow.lerpMotion (ThrownTrident keeps it): `life`
             // restarts, and a trident set moving leaves its block.
-            t.in_ground_time = 0;
-            if t.in_ground && v.length_squared() > 0.0 {
-                t.in_ground = false;
+            if lerp {
+                t.in_ground_time = 0;
+                if v.length_squared() > 0.0 {
+                    t.in_ground = false;
+                }
             }
         } else if let Some(r) = self.rockets.iter_mut().find(|r| r.id == id as u32) {
             r.velocity = v;

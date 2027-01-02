@@ -107,6 +107,12 @@ fn health_in_the_players_data_first_still_dies_and_revives() {
         game.handle_packet(set_health(5.0)).unwrap();
         assert_eq!(game.screen, Screen::Playing);
         assert_eq!(hurt_state(game).0, 5.0);
+
+        // Only the data says it died: `Gui.tick` opens the screen and the revival closes it.
+        game.handle_packet(own_health_data(0.0)).unwrap();
+        game.set_screen(Screen::Dead);
+        game.handle_packet(set_health(5.0)).unwrap();
+        assert_eq!(game.screen, Screen::Playing);
     });
 }
 
@@ -134,23 +140,22 @@ fn a_silent_or_unknown_pickup_makes_no_sound() {
             }))
             .unwrap();
             let sounds = game.audio.capture.take().unwrap();
-            sounds
-                .into_iter()
-                .filter(|s| s.event == "minecraft:entity.experience_orb.pickup")
-                .map(|s| s.position)
+            (sounds.into_iter())
+                .map(|s| (s.event, s.position))
                 .collect::<Vec<_>>()
         };
         // An orb stays after a pickup, so one serves every case.
         let at = [3.0, 64.0, 3.0];
         game.spawn_entity(40, 40, "minecraft:experience_orb", at, [0.0; 3]);
-        assert_eq!(heard(game, 40), [at]);
+        let pickup = ("minecraft:entity.experience_orb.pickup".into(), at);
+        assert_eq!(heard(game, 40), [pickup.clone()]);
         silence(game, 40, true);
         assert!(heard(game, 40).is_empty(), "a silent orb");
         silence(game, 40, false);
         silence(game, 7, true);
         assert!(heard(game, 40).is_empty(), "a silent collector");
         silence(game, 7, false);
-        assert_eq!(heard(game, 40), [at]);
+        assert_eq!(heard(game, 40), [pickup]);
 
         game.audio.capture = Some(Vec::new());
         game.handle_packet(C::TakeItemEntity(play::TakeItemEntity {
@@ -173,7 +178,12 @@ fn a_teleport_sets_the_motion_and_adds_relative_angles() {
     with_client_game(|game| {
         let _server = logged_client(game);
         game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 64.0, 0.5)).unwrap());
-        for (id, kind) in [(50, "minecraft:tnt"), (51, "minecraft:zombie")] {
+        for (id, kind) in [
+            (50, "minecraft:tnt"),
+            (51, "minecraft:zombie"),
+            (52, "minecraft:splash_potion"),
+            (53, "minecraft:arrow"),
+        ] {
             let kinds = &game.remote.as_ref().unwrap().builtin;
             let kind = kinds
                 .get("minecraft:entity_type")
@@ -209,6 +219,35 @@ fn a_teleport_sets_the_motion_and_adds_relative_angles() {
         assert_eq!(tnt.velocity, Vec3::ZERO);
 
         use play::relative as rel;
+        // A potion's own motion counts too, which no entity list walk reaches.
+        let potion = game.potions.thrown.iter().find(|t| t.id == 52).unwrap();
+        assert_eq!(potion.velocity, Vec3::new(0.25, -0.5, 0.0));
+        // `setDeltaMovement`, unlike `AbstractArrow.lerpMotion`, leaves an arrow in its block.
+        game.creatures.projectiles.update(0, |arrow| {
+            arrow.stuck = true;
+            let state = arrow.arrow.as_mut().unwrap();
+            (state.in_ground, state.life) = (true, 700);
+        });
+        for id in [52, 53] {
+            game.handle_packet(C::TeleportEntity(play::TeleportEntity {
+                id,
+                position: [0.0; 3],
+                delta: [0.0, 1.0, 0.0],
+                yaw: 0.0,
+                pitch: 0.0,
+                relatives: rel::X | rel::Y | rel::Z | rel::DELTA_X | rel::DELTA_Y | rel::DELTA_Z,
+                on_ground: false,
+            }))
+            .unwrap();
+        }
+        let moved = Vec3::new(0.25, 0.5, 0.0);
+        let potion = game.potions.thrown.iter().find(|t| t.id == 52).unwrap();
+        assert_eq!(potion.velocity, moved);
+        let arrow = &game.creatures.projectiles[0];
+        assert_eq!((arrow.id, arrow.velocity), (53, moved));
+        let state = arrow.arrow.as_ref().unwrap();
+        assert!(arrow.stuck && state.in_ground && state.life == 700);
+
         let turn = |game: &mut Game<'_>| {
             game.handle_packet(C::TeleportEntity(play::TeleportEntity {
                 id: 51,
@@ -255,6 +294,20 @@ fn the_creative_screen_keeps_its_cursor_item() {
         game.screen = Screen::Creative;
         game.handle_packet(empty()).unwrap();
         assert_eq!(game.carried.as_ref().map(|s| s.count), Some(5));
+        // A pack prompt takes the creative screen's place.
+        let server = Some("127.0.0.1:25565");
+        game.server_packs_connect_for(server, None, ("Player".into(), 1), false);
+        game.handle_pack_push(horizon_protocol::packets::configuration::ResourcePackPush {
+            id: 7_u128,
+            url: "https://example.com/pack.zip".into(),
+            hash: String::new(),
+            required: false,
+            prompt: None,
+        });
+        game.handle_packet(empty()).unwrap();
+        assert!(game.screen == Screen::Creative && game.carried.is_none());
+        game.server_packs.prompt = None;
+        game.carried = Some(ItemStack::new("minecraft:stone", 5));
         game.screen = Screen::Inventory;
         game.handle_packet(empty()).unwrap();
         assert!(game.carried.is_none());

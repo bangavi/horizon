@@ -492,6 +492,11 @@ impl EndState {
         e.velocity = glam::DVec3::from_array(velocity);
         true
     }
+    /// How eye `id` moves. None when `id` isn't one.
+    pub(super) fn eye_velocity(&self, id: u32) -> Option<Vec3> {
+        (self.eyes.iter().find(|e| e.id == id))
+            .map(|e| Vec3::new(e.velocity.x, e.velocity.y, e.velocity.z))
+    }
     pub(super) fn remove_remote_eye(&mut self, id: u32) {
         self.eyes.retain(|e| e.id != id);
     }

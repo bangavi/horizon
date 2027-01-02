@@ -259,8 +259,8 @@ impl Game<'_> {
             return;
         }
         // PositionMoveRotation.of: where the entity is heading and its own motion.
-        let ([yaw, pitch], velocity) = self.native_walk_entity(p.id as u32).map_or(
-            ([0.0; 2], Vec3::ZERO),
+        let ([yaw, pitch], velocity) = self.native_walk_entity(p.id as u32).map_or_else(
+            || ([0.0; 2], self.unwalked_velocity(p.id)),
             |handle| with_entity!(self, handle, e => (e.rotation(), e.velocity())),
         );
         let Some(from) = self.remote.as_ref().map(|r| {
@@ -295,7 +295,7 @@ impl Game<'_> {
             p.on_ground,
             MovePacket::Teleport,
         );
-        self.remote_motion(p.id, motion.components());
+        self.remote_motion_body(p.id, motion.components(), false);
         self.entity_section_moved_id(p.id as u32);
     }
 

@@ -242,6 +242,7 @@ impl Game<'_> {
                     (9, Value::Float(health)) => {
                         if let Some(r) = self.remote.as_mut() {
                             r.health.0 = *health;
+                            r.health_ran_out |= *health <= 0.0;
                         }
                         self.apply_remote_health();
                     }

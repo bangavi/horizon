@@ -325,6 +325,10 @@ impl PotionState {
         t.velocity = velocity;
         true
     }
+    /// How thrown potion `id` moves. None when `id` isn't one.
+    pub(super) fn thrown_velocity(&self, id: u32) -> Option<Vec3> {
+        self.thrown.iter().find(|t| t.id == id).map(|t| t.velocity)
+    }
     pub(super) fn remove_remote_thrown(&mut self, id: u32) {
         self.thrown.retain(|t| t.id != id);
     }
