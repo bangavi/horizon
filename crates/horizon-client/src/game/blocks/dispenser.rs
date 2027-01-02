@@ -2532,18 +2532,24 @@ impl Game<'_> {
                 )
             }
         };
+        // A lead a guest holds reads `Holder::Player` too, and is not the host's.
+        let me = self.acting_uuid();
+        let held = |leash: Option<Holder>, by: Option<[i32; 4]>| {
+            leash == Some(holder) && (holder != Holder::Player || by.is_none_or(|p| p == me))
+        };
         // Leashable.leashableLeashedTo: mobs and boats alike.
         let area = Aabb::new(centre, centre).inflate(Vec3::new(16.0, 16.0, 16.0));
         let mut leashed: Vec<Keyed<Leashed>> = self
             .mobs
             .iter()
-            .filter(|m| !m.removed && m.extra.leash == Some(holder) && overlaps(m.bounds(), area))
+            .filter(|m| !m.removed && held(m.extra.leash, m.extra.leash_player))
+            .filter(|m| overlaps(m.bounds(), area))
             .map(|m| ((section_order(m.position), m.id), Leashed::Mob(m.id)))
             .collect();
         leashed.extend(
             self.boats
                 .iter()
-                .filter(|b| b.leash == Some(holder) && overlaps(b.bounds(), area))
+                .filter(|b| held(b.leash, b.leash_player) && overlaps(b.bounds(), area))
                 .map(|b| ((section_order(b.position), b.id), Leashed::Boat(b.id))),
         );
         leashed.sort_by_key(|(k, _)| *k);

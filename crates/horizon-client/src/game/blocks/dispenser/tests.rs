@@ -1110,6 +1110,38 @@ fn dispensed_shears_cut_the_leads_a_server_player_holds() {
     assert!(!game.shear_entity((8, 200, 8)).unwrap());
 }
 
+/// Shears on a LAN world's host cut the leads the host holds, not those of a guest close by.
+#[test]
+#[ignore = "daily"]
+fn dispensed_shears_on_the_host_leave_a_guests_leads() {
+    use crate::game::boats::Boat;
+    use horizon_client::{lan::playerdata::uuid_ints, mobs::leash::Holder};
+    let mut resources = None;
+    let mut game = server_with_guest(&mut resources);
+    let at = Vec3::new(20.5, 200.0, 8.5);
+    game.player = Some(crate::game::PlayerMotion::new(game.motion, at).unwrap());
+    game.level.player_uuid = Some(uuid_ints(1));
+    let kind = game.res.mob_types().get("minecraft:cow").unwrap().clone();
+    for (id, holder) in [(40, 1), (41, 208)] {
+        let mut cow = Mob::new(id, kind.clone(), at, 0.0);
+        cow.extra.leash = Some(Holder::Player);
+        cow.extra.leash_player = Some(uuid_ints(holder));
+        game.mobs.push(cow);
+        let mut boat = Boat::new(id + 10, "oak".into(), at, 0.0);
+        boat.leash = Some(Holder::Player);
+        boat.leash_player = Some(uuid_ints(holder));
+        game.boats.push(boat);
+    }
+    assert!(game.shear_off_leashes(ShearTarget::Entity(Target::Player)));
+    let mobs = (game.mobs.iter()).map(|m| (m.id, m.extra.leash));
+    let boats = (game.boats.iter()).map(|b| (b.id, b.leash));
+    let held = Some(Holder::Player);
+    assert_eq!(
+        mobs.chain(boats).collect::<Vec<_>>(),
+        [(40, None), (41, held), (50, None), (51, held)]
+    );
+}
+
 /// `ShearDispenseBehavior.tryShearEntity` calls `shearOffAllLeashConnections(null)` on any entity:
 /// a leash knot and a boat in the block give up the leads on them, a boat its own one first.
 #[test]
