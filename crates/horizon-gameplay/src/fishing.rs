@@ -402,16 +402,6 @@ impl Hook {
         }
     }
 
-    /// Whether it is hooked in `id`, the part of a dragon that is gone. Nothing removes a part
-    /// (`Entity.isRemoved`), so the hook stays where that was.
-    fn in_gone_part<H: FishingHost + ?Sized>(&mut self, host: &H, id: u32) -> bool {
-        if host.is_dragon_part(id) {
-            self.dragon_part = Some(id);
-            return false;
-        }
-        self.dragon_part == Some(id)
-    }
-
     pub fn hit_entity(&mut self, id: u32, deflects: bool) -> EntityCollision {
         if deflects {
             let first = self.last_deflected_by != Some(id);
@@ -654,11 +644,26 @@ pub struct RemoteHook {
     pub on_ground: bool,
     pub stuck: Vec3,
     pub fall_distance: f64,
+    /// As `Hook::dragon_part`.
+    pub dragon_part: Option<u32>,
     pub lerp: HookLerp,
     pub random: EntityRandom,
 }
 
 horizon_client::impl_joined!(RemoteHook);
+
+/// Whether a hook in `state` is in the part of a dragon that is gone; `seen` is the part it was
+/// last in. Nothing removes a part (`Entity.isRemoved`), so the hook stays where that was.
+fn in_gone_part<H: FishingHost + ?Sized>(host: &H, state: State, seen: &mut Option<u32>) -> bool {
+    let State::Hooked(id) = state else {
+        return false;
+    };
+    if host.is_dragon_part(id) {
+        *seen = Some(id);
+        return false;
+    }
+    *seen == Some(id)
+}
 
 impl RemoteHook {
     pub fn bounds(&self) -> Aabb {
@@ -698,6 +703,7 @@ pub fn push_remote_hook(
         on_ground: false,
         stuck: Vec3::ZERO,
         fall_distance: 0.0,
+        dragon_part: None,
         lerp: HookLerp::default(),
         random: EntityRandom::own(random_source::entity()),
     });

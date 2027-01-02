@@ -195,7 +195,7 @@ pub fn tick_remote_hooks<H: FishingHost + ?Sized>(host: &mut H) {
         h.position = h.lerp.step(h.position);
         let before = h.position;
         let owner = host.player().map(|p| p.position);
-        if !matches!(h.state, State::Hooked(id) if h.in_gone_part(host, id)) {
+        if !super::in_gone_part(host, h.state, &mut h.dragon_part) {
             let mut motion = h.motion();
             h.state = client_hook_step(host, h.id, owner, &mut motion, h.state, &mut h.random);
             h.set_motion(motion);
@@ -213,7 +213,7 @@ pub fn tick_remote_hooks<H: FishingHost + ?Sized>(host: &mut H) {
             .iter()
             .find(|m| m.id == h.owner)
             .map(|m| m.position);
-        if !matches!(h.state, State::Hooked(id) if h.in_gone_part(host, id)) {
+        if !super::in_gone_part(host, h.state, &mut h.dragon_part) {
             let mut motion = h.motion();
             h.state = client_hook_step(host, h.id, owner, &mut motion, h.state, &mut h.random);
             h.set_motion(motion);
