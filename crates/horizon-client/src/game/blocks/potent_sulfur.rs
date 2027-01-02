@@ -494,16 +494,22 @@ impl Game<'_> {
                 }
             }
         }
-        if !immune.is_some_and(|t| t.contains("minecraft:fishing_bobber")) {
-            let hooks: Vec<u32> = self
-                .fishing_hooks_here()
-                .filter(|(h, _)| h.velocity.y < limit && h.bounds().intersects(area))
-                .map(|(h, _)| h.id)
-                .collect();
-            for id in hooks {
-                if let Some(hook) = self.fishing_hook_by_id_mut(id) {
-                    hook.velocity.y += push;
-                }
+        let bobbers_immune = immune.is_some_and(|t| t.contains("minecraft:fishing_bobber"));
+        let hooks: Vec<u32> = self
+            .fishing_hooks_here()
+            .filter(|(h, _)| h.bounds().intersects(area))
+            .map(|(h, _)| h.id)
+            .collect();
+        for id in hooks {
+            let Some(hook) = self.fishing_hook_by_id_mut(id) else {
+                continue;
+            };
+            // Entity.checkFallDistanceAccumulation, launched or not.
+            if hook.velocity.y > -0.5 && hook.fall_distance > 1.0 {
+                hook.fall_distance = 1.0;
+            }
+            if !bobbers_immune && hook.velocity.y < limit {
+                hook.velocity.y += push;
             }
         }
     }
@@ -812,6 +818,14 @@ mod pass_tests {
                 with_entity_mut!(game, handle, e => *e.velocity_mut() = Vec3::ZERO);
             }
             game.falling.update(0, |f| f.fall_distance = 5.0);
+            // Too fast for the geyser to push, and still its fall counts for one block.
+            let fast = crate::game::fishing::Hook::remote(901, at, [0, 0, 0, 901]);
+            game.as_guest(13, |guest| guest.install_fishing_hook(fast))
+                .unwrap();
+            for (id, speed) in [(900, -0.2), (901, 0.9)] {
+                let hook = game.fishing_hook_by_id_mut(id).unwrap();
+                (hook.velocity.y, hook.fall_distance) = (speed, 5.0);
+            }
 
             game.launch_entity_ticker((4, 64, 4));
 
@@ -836,7 +850,10 @@ mod pass_tests {
             assert_eq!(game.falling[0].fall_distance, 1.0);
             assert_eq!(game.potions.thrown_entities()[0].2.y, up);
             assert_eq!(game.end.eyes_tracked().next().unwrap().2[1], up);
-            assert_eq!(game.fishing_hook_by_id(900).unwrap().0.velocity.y, up);
+            for (id, speed) in [(900, -0.2 + up), (901, 0.9)] {
+                let (hook, _) = game.fishing_hook_by_id(id).unwrap();
+                assert_eq!((hook.velocity.y, hook.fall_distance), (speed, 1.0));
+            }
         });
     }
 
