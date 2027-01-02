@@ -1538,6 +1538,7 @@ public final class VanillaCommandExecOracle {
                     case "menu_state" -> {
                         int slots = player.containerMenu == player.inventoryMenu ? 0 : player.containerMenu.slots.size() - 36;
                         JsonObject state = new JsonObject();state.addProperty("own_slots", slots);
+                        if (op.has("slot")) state.add("slot", craftStack(player.containerMenu.getSlot(op.get("slot").getAsInt()).getItem()));
                         JsonObject record = new JsonObject();record.addProperty("cmd", "#menu_state " + op.get("label").getAsString());
                         record.add("messages", new JsonArray());record.add("results", new JsonArray());record.add("state", state);
                         out.append(gson.toJson(record)).append('\n');
