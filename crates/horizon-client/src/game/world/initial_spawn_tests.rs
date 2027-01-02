@@ -56,6 +56,18 @@ fn a_spawn_search_follows_the_level_seed() {
     });
 }
 
+/// `PlayerSpawnFinder.findSpawn` in a world whose own game mode is Spectator: the spawn point
+/// itself, in the air here, with no column looked for.
+#[test]
+#[ignore = "daily"]
+fn a_spectator_worlds_spawn_is_the_point_itself() {
+    native_entity_refs::tests::with_game(|game| {
+        game.level.game_mode = 3;
+        let feet = game.search_spawn([0, 80, 0], &mut None);
+        assert!(matches!(feet, Ok(at) if at == Vec3::new(0.5, 80.0, 0.5)));
+    });
+}
+
 /// Stone up to y 63, but for the chunks that fail to generate.
 struct FloorBut {
     fails: fn(i32, i32) -> bool,

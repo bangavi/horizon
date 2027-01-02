@@ -548,6 +548,10 @@ impl Game<'_> {
         suggestion: [i32; 3],
         state: &mut Option<PlayerSpawnFinder>,
     ) -> std::result::Result<Vec3, SpawnWait> {
+        // A world whose own mode is Spectator puts them right there, in the air or not.
+        if self.level.game_mode == 3 {
+            return Ok(bottom_center(suggestion));
+        }
         let mut finder = state
             .take()
             .unwrap_or_else(|| self.spawn_finder(suggestion));

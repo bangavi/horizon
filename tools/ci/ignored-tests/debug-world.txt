@@ -2,3 +2,4 @@ horizon-client game::clone_dimensions_tests::commands_change_the_blocks_of_a_deb
 horizon-client game::debug_world_tests::a_debug_world_is_set_up_once_and_frozen_at_every_open lib daily resources
 horizon-client game::debug_world_tests::a_debug_worlds_mobs_are_placed_once_and_saved lib daily resources
 horizon-client game::dedicated::new_world_preset_tests::a_new_debug_world_starts_in_spectator_whatever_server_properties_says lib daily resources
+horizon-client game::initial_spawn_tests::a_spectator_worlds_spawn_is_the_point_itself lib daily resources
