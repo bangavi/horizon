@@ -284,12 +284,19 @@ impl Game<'_> {
         });
         let cookie_attack = (species == Species::Parrot && parrot_poisonous)
             .then(|| self.attack_of_who(Some(horizon_client::mobs::Who::Player)));
-        // `getBodyArmorItem().isValidRepairItem`: the worn stack's own `repairable`.
+        // `isWearingBodyArmor` (the worn stack's `equippable` is for a wolf's body) and
+        // `getBodyArmorItem().isValidRepairItem`: its own `repairable`.
         let repairs_armor = self.mobs[index].species() == Species::Wolf
             && (self.mobs[index].extra.body_stack())
                 .zip(held.as_ref())
                 .is_some_and(|(armor, material)| {
-                    horizon_client::stations::is_valid_repair_item(
+                    horizon_client::mobs::equip::equippable_in_slot(
+                        self.res.items(),
+                        self.entity_type_tags(),
+                        armor,
+                        "body",
+                        &self.mobs[index].kind.id,
+                    ) && horizon_client::stations::is_valid_repair_item(
                         &self.stations().enchantments,
                         self.res.items(),
                         armor,

@@ -26,6 +26,9 @@ REPAIRS = (
     ('wolf_armor', '"minecraft:damage":90,"minecraft:max_damage":160', 'armadillo_scute'),
     ('wolf_armor', '"minecraft:damage":40,"minecraft:unbreakable":{}', 'armadillo_scute'),
     ('diamond_chestplate', '"minecraft:damage":200', 'diamond'),
+    *(('diamond_chestplate', f'"minecraft:damage":200,"minecraft:equippable":{{slot:"body"{allowed}}}', 'diamond')
+      for allowed in ('', ',allowed_entities:"minecraft:wolf"', ',allowed_entities:"minecraft:horse"')),
+    ('wolf_armor', '"minecraft:damage":40,"!minecraft:equippable":{}', 'armadillo_scute'),
 )
 DYES = ('red_dye', 'red_dye[dye="blue"]', 'red_dye[!dye]')
 AXE = 'block_transformer="minecraft:axe"'
