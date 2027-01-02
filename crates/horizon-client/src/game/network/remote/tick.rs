@@ -826,6 +826,8 @@ mod tests {
             // A pack prompt comes back to the loading screen, whatever opens nothing meanwhile;
             // a close takes both down.
             load(game);
+            let pending = horizon_client::server_packs::Prompt::Pending;
+            game.server_packs.packs.connect(pending);
             game.handle_pack_push(horizon_protocol::packets::configuration::ResourcePackPush {
                 id: 7_u128,
                 url: "https://example.com/pack.zip".into(),
