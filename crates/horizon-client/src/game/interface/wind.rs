@@ -5,6 +5,7 @@ use super::Game;
 use super::dragon::{CRYSTAL_IDS, Crystal};
 use super::entity::{Blast, Entity as _, finite_velocity_add, for_each_entity_mut};
 use super::lan_particles::ExplosionPush;
+use super::level_sounds::LevelSound;
 use horizon_client::advancements::EntityView;
 use horizon_client::chunk::LevelShape;
 use horizon_client::join_seq::Joined as _;
@@ -471,7 +472,7 @@ impl Game<'_> {
     /// `Breeze.onProjectileDeflect`: `level.playSound(null, breeze, BREEZE_DEFLECT, HOSTILE, 1, 1)`.
     pub(super) fn breeze_deflect_sound(&mut self, breeze: u32, at: [f64; 3]) {
         let sound = LevelSound::new("minecraft:entity.breeze.deflect", at, 1.0, 1.0)
-            .in_source(SoundSource::Hostile);
+            .in_source(mod_api::SoundSource::Hostile);
         self.play_bound_sound(sound, breeze, None);
     }
     /// The hit to resolve for `p`. Vanilla ticks its entities one after the
