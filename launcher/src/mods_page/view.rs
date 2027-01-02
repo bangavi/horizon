@@ -1,5 +1,5 @@
 use super::*;
-use crate::a11y::A11yName;
+use crate::a11y::{mod_switch_name, A11yName};
 
 /// The save folder distinguishes worlds with the same in-game name.
 pub(super) fn world_picker_folder(path: &Path) -> String {
@@ -154,7 +154,7 @@ impl Launcher {
             .items_center()
             .gap(px(if t.glass { 10. } else { 8. }))
             .cursor_pointer()
-            .child(widgets::switch_face("mods-everything-switch", active, &t))
+            .child(widgets::switch_face("mods-everything-switch", active, &t).a11y_name(caption))
             .child(label.child(caption))
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 if build {
@@ -593,7 +593,10 @@ impl Launcher {
                         // alone, so one shared name would slide every row's knob for another
                         // row's change, leaving on knobs on the left and the off knob on the
                         // right (#21308).
-                        .child(switch(format!("mods-switch-knob-{}", e.project), on, &t))
+                        .child(
+                            switch(format!("mods-switch-knob-{}", e.project), on, &t)
+                                .a11y_name(mod_switch_name(&e.title, &e.project, &e.file)),
+                        )
                         .child(text(theme::LABEL).text_color(t.ink_soft).child(if on {
                             tr("On")
                         } else {

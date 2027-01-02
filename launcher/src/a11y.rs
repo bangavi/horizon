@@ -26,6 +26,7 @@
 //! `docs/launcher-accessibility.md`.
 
 use gpui::{prelude::*, Div, Role, SharedString, Stateful};
+use std::path::Path;
 
 /// One control built in this thread, for the audit test.
 #[cfg(test)]
@@ -166,6 +167,22 @@ impl A11yName for Stateful<Div> {
     }
 }
 
+/// The accessible name for a mod switch. Missing or whitespace-only titles fall back to the
+/// project id, then to the installed file name.
+pub(crate) fn mod_switch_name(title: &str, project: &str, file: &str) -> String {
+    if !title.trim().is_empty() {
+        return title.to_owned();
+    }
+    if !project.trim().is_empty() {
+        return project.to_owned();
+    }
+    Path::new(file)
+        .file_name()
+        .unwrap_or(file.as_ref())
+        .to_string_lossy()
+        .into_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -224,6 +241,10 @@ mod tests {
                 0xffffff,
                 &t,
             ))
+            .child(
+                crate::switch("sample-blocky-switch", true, &t)
+                    .a11y_name(tr("Update registry mods automatically")),
+            )
             .child(ui::icon_button(
                 "sample-add",
                 tr("Add instance"),
@@ -283,7 +304,7 @@ mod tests {
             ));
         let controls = recorded();
         assert!(
-            controls.len() >= 16,
+            controls.len() >= 17,
             "each sample control records one: {controls:?}"
         );
         for (id, role) in [("sample-list", Role::List), ("sample-dialog", Role::Dialog)] {
@@ -292,6 +313,12 @@ mod tests {
                 "{id} records as {role:?}: {controls:?}"
             );
         }
+        assert!(
+            controls
+                .iter()
+                .any(|c| c.id == "sample-blocky-switch" && c.role == Role::Switch),
+            "sample-blocky-switch records as Switch: {controls:?}"
+        );
         for control in controls {
             assert!(
                 !control.name.trim().is_empty(),
@@ -306,5 +333,30 @@ mod tests {
                 control.id
             );
         }
+    }
+
+    #[test]
+    fn blank_mod_titles_fall_back_to_project_or_file_in_accessibility_names() {
+        let t = theme();
+        let _ = recorded();
+        let _screen =
+            gpui::div()
+                .child(
+                    crate::switch("sample-project-mod-switch", true, &t)
+                        .a11y_name(mod_switch_name(" \t", "project-id", "mods/unnamed.jar")),
+                )
+                .child(
+                    crate::switch("sample-file-mod-switch", true, &t).a11y_name(mod_switch_name(
+                        "\t",
+                        "",
+                        "mods/unnamed.jar",
+                    )),
+                );
+
+        let controls = recorded();
+        assert_eq!(controls.len(), 2, "{controls:?}");
+        assert_eq!(controls[0].name, "project-id");
+        assert_eq!(controls[1].name, "unnamed.jar");
+        assert!(controls.iter().all(|c| !c.name.trim().is_empty()));
     }
 }
