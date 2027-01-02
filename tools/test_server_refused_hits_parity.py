@@ -41,8 +41,11 @@ def experience(server, mob, *hits):
         hit(server) if callable(hit) else server.run(f'damage @e[tag=hit,limit=1] {hit}')
     server.ticks(2)
     server.run('kill @e[tag=hit]')
-    server.ticks(30)
-    found = server.passes('if entity @e[type=minecraft:experience_orb]')
+    found = False
+    # Asked often, since the player soon picks it up.
+    for _ in range(15):
+        server.ticks(2)
+        found = found or server.passes('if entity @e[type=minecraft:experience_orb]')
     server.run('kill @e[type=!minecraft:player]')
     server.ticks(2)
     return found
