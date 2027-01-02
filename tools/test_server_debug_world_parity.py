@@ -37,7 +37,7 @@ def ask(server, command, pattern):
 def script(server):
     found = {'ticking': ask(server, 'tick query', r'The game is (\w+)'),
              'difficulty': ask(server, 'difficulty', r'The difficulty is (\w+)'),
-             'time': ask(server, 'time query time', r'(?i)\btime\b.* (\d+)'),
+             'time': ask(server, 'time query time', r'is at (\d+) tick'),
              'game mode': server.data(PLAYER, 'playerGameType'),
              'the player at the spawn': server.passes(f'positioned 0 80 0 if entity @a[name={PLAYER},distance=..16]')}
     for rule in RULES:
