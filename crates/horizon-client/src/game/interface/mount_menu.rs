@@ -369,14 +369,11 @@ impl Game<'_> {
             // AbstractNautilus.getEquipSound: its own saddle sounds.
             Some(format!("minecraft:{}", nautilus::saddle_sound(m)))
         } else {
-            put_on.map(|s| {
-                horizon_client::item_sync::equip_sound(s, self.res.items())
-                    .unwrap_or_else(|| "minecraft:item.armor.equip_generic".into())
-            })
+            put_on.and_then(|s| horizon_client::item_sync::equip_sound(s, self.res.items()))
         };
         let slot = if saddle_put_on { "saddle" } else { "body" };
         let sound = match (sound, put_on) {
-            (Some(sound), Some(stack)) => self.mod_equip_sound(stack, slot, Some(sound)),
+            (sound, Some(stack)) => self.mod_equip_sound(stack, slot, sound),
             (sound, _) => sound,
         };
         let m = &mut self.mobs[index];

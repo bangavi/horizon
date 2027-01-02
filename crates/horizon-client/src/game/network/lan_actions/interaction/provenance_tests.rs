@@ -119,12 +119,14 @@ fn provenance_guest_disappearance_is_soft_and_attributed_uses_are_terminal() {
         sink.alerts(&mut alerts);
         assert!(alerts.is_empty(), "{alerts:?}");
 
-        for item in [
-            "minecraft:potion",
-            "minecraft:powder_snow_bucket",
-            "minecraft:diamond_pickaxe",
-            "minecraft:diamond_axe",
-            "minecraft:diamond_helmet",
+        for (item, strips) in [
+            ("minecraft:potion", false),
+            ("minecraft:powder_snow_bucket", false),
+            // With no place for the snow, the bucket's own `block_transformer` strips the log.
+            ("minecraft:powder_snow_bucket", true),
+            ("minecraft:diamond_pickaxe", false),
+            ("minecraft:diamond_axe", false),
+            ("minecraft:diamond_helmet", false),
         ] {
             let armor = item == "minecraft:diamond_helmet";
             let current = |game: &Game<'_>| {
@@ -140,7 +142,12 @@ fn provenance_guest_disappearance_is_soft_and_attributed_uses_are_terminal() {
                 if armor {
                     game.armor[0] = Some(ItemStack::new(item, 1));
                 } else {
-                    game.inventory[0] = Some(ItemStack::new(item, 1));
+                    let mut stack = ItemStack::new(item, 1);
+                    if strips {
+                        let axe = horizon_core::nbt::Tag::String("minecraft:axe".into());
+                        (stack.data_mut()).set_other("minecraft:block_transformer", Some(axe));
+                    }
+                    game.inventory[0] = Some(stack);
                 }
             })
             .unwrap();
@@ -167,6 +174,12 @@ fn provenance_guest_disappearance_is_soft_and_attributed_uses_are_terminal() {
                                 .default_state("minecraft:stone")
                                 .unwrap();
                             game.world.set(3, 63, 3, stone).unwrap();
+                            if strips {
+                                let registry = &game.pack.assets.registry;
+                                let log = registry.default_state("minecraft:oak_log").unwrap();
+                                game.world.set(3, 63, 3, log).unwrap();
+                                game.world.set(3, 64, 3, stone).unwrap();
+                            }
                             let hit = crate::game::Hit {
                                 pos: [3, 63, 3],
                                 face: [0, 1, 0],
@@ -174,7 +187,13 @@ fn provenance_guest_disappearance_is_soft_and_attributed_uses_are_terminal() {
                                 inside: false,
                             };
                             assert!(game.use_hand(Some(&hit)).unwrap());
-                            assert_eq!(&*game.block_name([3, 64, 3]), "minecraft:powder_snow");
+                            if strips {
+                                let log = game.block_name([3, 63, 3]);
+                                assert_eq!(&*log, "minecraft:stripped_oak_log");
+                            } else {
+                                let snow = game.block_name([3, 64, 3]);
+                                assert_eq!(&*snow, "minecraft:powder_snow");
+                            }
                         }
                         "minecraft:diamond_pickaxe" => game.damage_held(u32::MAX),
                         "minecraft:diamond_helmet" => game.hurt_armor(

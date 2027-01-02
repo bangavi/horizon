@@ -296,6 +296,12 @@ impl Game<'_> {
                         material,
                     )
                 });
+        // `isDamaged` and `getMaxDamage` of the worn stack, whatever item it is.
+        let worn_max_damage = (self.mobs[index].extra.body_stack())
+            .filter(|worn| horizon_client::stations::is_damageable(self.res.items(), worn))
+            .map_or(0, |worn| {
+                horizon_client::stations::max_damage(self.res.items(), worn)
+            });
         // Entity.interact, Mob.attemptToShearEquipment: whether shears take its body item off.
         let body_shears_off = self.mobs[index]
             .extra
@@ -482,12 +488,12 @@ impl Game<'_> {
                     && m.extra.sitting
                     && m.extra.body_id().is_some()
                     && m.extra.body_damage() > 0
-                    && horizon_client::mobs::wolf::armor_max_damage(m).is_some()
+                    && worn_max_damage > 0
                     && !wolf_collar_dye =>
             {
-                let max = horizon_client::mobs::wolf::armor_max_damage(m).unwrap_or(0);
-                m.extra
-                    .set_body_damage(m.extra.body_damage() - (max as f32 * 0.125) as i32);
+                m.extra.set_body_damage(
+                    m.extra.body_damage() - (worn_max_damage as f32 * 0.125) as i32,
+                );
                 consume = true;
                 eat = Some(("item.wolf_armor.repair", 1.0, 1.0));
             }

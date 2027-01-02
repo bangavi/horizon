@@ -33,8 +33,7 @@ impl Game<'_> {
     /// The equip sound for `stack` worn in `slot`, starting from `own` (the
     /// stack's own `equippable` sound): the item's parts get to change it
     /// through `get_equip_sound`. The game keeps string sound ids, so the API's
-    /// `Identifier` is parsed and written back here. `None` keeps the generic
-    /// armour sound the caller falls back to.
+    /// `Identifier` is parsed and written back here. `None` is no sound.
     pub(in crate::game) fn mod_equip_sound(
         &self,
         stack: &ItemStack,

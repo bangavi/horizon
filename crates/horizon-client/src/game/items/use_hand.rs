@@ -729,7 +729,12 @@ impl Game<'_> {
             if self.use_block_transformer(&stack, hit)? {
                 // SolidBucketItem.useOn: BucketItem.getEmptySuccessItem.
                 if &*stack.item == "minecraft:powder_snow_bucket" && !self.creative {
-                    *self.held_mut() = Some(ItemStack::new("minecraft:bucket", 1));
+                    // The empty bucket is another stack. A transform that used the full one up, or
+                    // broke it, has recorded its end.
+                    let full = self
+                        .held_mut()
+                        .replace(ItemStack::new("minecraft:bucket", 1));
+                    self.record_held_used(full);
                 }
                 self.swing_arm();
                 return self.finish_item_block_use(on_block.then_some(hit), &stack);

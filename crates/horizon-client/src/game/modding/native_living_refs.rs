@@ -1189,9 +1189,7 @@ impl Game<'_> {
                 let at = mob.position;
                 let sound = equippable.as_ref().and_then(|(equip_slot, sound)| {
                     (!mob.silent && *equip_slot as usize == slot as usize)
-                        .then(|| {
-                            super::dispenser::equip_sound(mob, *equip_slot, Some(sound.clone()))
-                        })
+                        .then(|| super::dispenser::equip_sound(mob, *equip_slot, sound.clone()))
                         .flatten()
                 });
                 let sound = match (sound, &hook_stack) {
@@ -1256,7 +1254,9 @@ impl Game<'_> {
             };
             if !same {
                 let sound = equippable.as_ref().and_then(|(equip_slot, sound)| {
-                    (*equip_slot as usize == slot as usize).then(|| sound.clone())
+                    (*equip_slot as usize == slot as usize)
+                        .then(|| sound.clone())
+                        .flatten()
                 });
                 let sound = match (sound, &hook_stack) {
                     (Some(sound), Some(stack)) => {
@@ -1289,20 +1289,10 @@ impl Game<'_> {
     pub(super) fn equippable_slot_sound(
         &self,
         stack: &ItemStack,
-    ) -> Option<(super::dispenser::Slot, String)> {
+    ) -> Option<(super::dispenser::Slot, Option<String>)> {
         let name = horizon_client::item_sync::equippable_slot(stack, self.items())?;
         let equip_slot = super::dispenser::Slot::from_name(&name)?;
-        let sound = match stack.data().and_then(|d| d.other("minecraft:equippable")) {
-            Some(component) => match component.get("equip_sound") {
-                Some(horizon_core::nbt::Tag::String(sound)) => Some(sound.to_string_lossy()),
-                _ => None,
-            },
-            None => self
-                .items()
-                .get(&stack.item)
-                .and_then(|i| i.equip_sound.clone()),
-        }
-        .unwrap_or_else(|| "minecraft:item.armor.equip_generic".into());
+        let sound = horizon_client::item_sync::equip_sound(stack, self.items());
         Some((equip_slot, sound))
     }
 

@@ -537,8 +537,19 @@ impl Game<'_> {
                 f64::from(p[2]) + 0.5,
             ]
         };
-        // BucketItem has no useOn: a guest's UseItemOn leaves it to UseItem.
         let bucket = horizon_client::items::bucket_contents(&stack.item);
+        // BucketItem has no useOn but Item.useOn's transformer; a guest's UseItemOn leaves the
+        // rest to UseItem. A bucket that is a block item places first (`place_held_block`).
+        let places = (self.items().get(&stack.item)).is_some_and(|info| info.block.is_some());
+        if (item == "bucket" || bucket.is_some())
+            && !places
+            && allow_block_actions
+            && let Some(hit) = self.pick()
+            && self.may_use_on(hit.pos)
+            && self.use_block_transformer(stack, &hit)?
+        {
+            return Ok(UseResult::Success { swing: true });
+        }
         if matches!(self.guest_use, Some(GuestUse::OnBlock(_)))
             && (item == "bucket" || bucket.is_some())
         {
@@ -685,7 +696,6 @@ impl Game<'_> {
             return Ok(UseResult::Success { swing: true });
         }
         // BlockItem.useOn places first (`place_held_block`).
-        let places = (self.items().get(&stack.item)).is_some_and(|info| info.block.is_some());
         if !places && self.may_use_on(hit.pos) && self.use_block_transformer(stack, &hit)? {
             return Ok(UseResult::Success { swing: true });
         }

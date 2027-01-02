@@ -589,6 +589,7 @@ def main():
             death_loot_entity_state,
             enchantment_short_names,
             loot_command_context,
+            two_players_stack_components,
         )
         from .command_exec_groups.crossbow_effects import ENCHANTMENT, GROUP
     except ImportError:
@@ -597,8 +598,11 @@ def main():
             death_loot_entity_state,
             enchantment_short_names,
             loot_command_context,
+            two_players_stack_components,
         )
         from command_exec_groups.crossbow_effects import ENCHANTMENT, GROUP
+    if any(name == two_players_stack_components.GROUP for name, _ in groups):
+        recipes.update(two_players_stack_components.RECIPES)
     loot_context_group = any(name == loot_command_context.GROUP for name, _ in groups)
     if loot_context_group:
         predicates.update(loot_command_context.PREDICATES)

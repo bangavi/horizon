@@ -367,8 +367,8 @@ pub fn wire_equippable_matches(
 }
 
 /// `Equippable.equipSound` from the stack's component, else the item's.
-/// A present component without the field is the generic armour sound (None),
-/// not the prototype's.
+/// A present component without the field has no sound (None), not the
+/// prototype's: vanilla's items name the generic armour sound themselves.
 pub fn equip_sound(stack: &ItemStack, items: &crate::items::Items) -> Option<String> {
     let data = stack.data();
     if data.is_some_and(|d| d.other("!minecraft:equippable").is_some()) {

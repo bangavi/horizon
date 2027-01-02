@@ -142,6 +142,19 @@ impl Game<'_> {
         }
     }
 
+    /// The acting hand's stack was used up and another took its place.
+    pub(super) fn record_held_used(&mut self, stack: Option<ItemStack>) {
+        if let Some(stack) = stack
+            && self.provenance_player_destruction_on()
+        {
+            self.provenance_record_gone(
+                self.provenance_hand_slot(),
+                stack,
+                horizon_core::provenance::Destroy::Used,
+            );
+        }
+    }
+
     /// [`Self::consume_held_for_transfer`] on a captured slot.
     pub(super) fn consume_slot_for_transfer(&mut self, slot: usize) {
         if self.creative {
