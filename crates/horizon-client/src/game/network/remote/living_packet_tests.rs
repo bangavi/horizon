@@ -220,8 +220,10 @@ fn a_teleport_sets_the_motion_and_adds_relative_angles() {
 
         use play::relative as rel;
         // A potion's own motion counts too, which no entity list walk reaches.
-        let potion = game.potions.thrown.iter().find(|t| t.id == 52).unwrap();
-        assert_eq!(potion.velocity, Vec3::new(0.25, -0.5, 0.0));
+        assert_eq!(
+            game.potions.thrown_velocity(52),
+            Some(Vec3::new(0.25, -0.5, 0.0))
+        );
         // `setDeltaMovement`, unlike `AbstractArrow.lerpMotion`, leaves an arrow in its block.
         game.creatures.projectiles.update(0, |arrow| {
             arrow.stuck = true;
@@ -241,8 +243,7 @@ fn a_teleport_sets_the_motion_and_adds_relative_angles() {
             .unwrap();
         }
         let moved = Vec3::new(0.25, 0.5, 0.0);
-        let potion = game.potions.thrown.iter().find(|t| t.id == 52).unwrap();
-        assert_eq!(potion.velocity, moved);
+        assert_eq!(game.potions.thrown_velocity(52), Some(moved));
         let arrow = &game.creatures.projectiles[0];
         assert_eq!((arrow.id, arrow.velocity), (53, moved));
         let state = arrow.arrow.as_ref().unwrap();
