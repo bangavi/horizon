@@ -330,6 +330,8 @@ fn a_snowball_thrown_down_spares_only_the_throwers_own_cushion() {
             let y = if seated { 64.0 } else { 65.5 };
             let at = Vec3::new(2.5, y, 8.5);
             game.player = Some(PlayerMotion::new(game.motion, at).unwrap());
+            // At rest: a throw takes on what its thrower last moved.
+            game.previous_position = at;
             game.riding = cushion;
             game.pitch = 90.0;
             assert!(game.throw_item(&snowball).unwrap());
