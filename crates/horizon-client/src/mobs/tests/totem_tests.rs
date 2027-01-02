@@ -134,6 +134,7 @@ fn a_blow_a_totem_takes_makes_no_hurt_or_death_sound() {
         let kind = Arc::make_mut(&mut m.kind);
         kind.id = "minecraft:witch".into();
         kind.species = Species::Witch;
+        kind.sounds = ["", "entity.witch.hurt", "entity.witch.death"];
         m
     };
     let mut saved = witch();
