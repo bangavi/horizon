@@ -16,6 +16,8 @@ horizon_client::game::creative_screen::NarratedCell::position  kind=field  #3271
 horizon_client::game::nonliving_hurt::Game<'_>::orb_cactus_hits  kind=method  #32818
 # Display frames now use the entity view angles so only yaw wraps.
 horizon_client::game::text_displays::angle  kind=fn  #31633
+# Every projectile now hits item frames, paintings, cushions and leash knots: projectile_hits_attached.
+horizon_client::game::creatures::projectile_targets::Game<'_>::arrow_hits_frame  kind=method  #32907
 # The dragon's hits share dragon_hits_player; hurt_player_by is again the source without a cause.
 horizon_client::game::creatures::Game<'_>::hurt_player_caused_by  kind=method  #32757
 # The server icon's size is read where the status icon is chosen: lan::status_icon.
