@@ -520,7 +520,10 @@ impl Game<'_> {
             // `setScreen(null)` takes the LevelLoadingScreen down and brings back the
             // chat it opened over (`restoreChatScreen`). The load itself goes on.
             r.level_load.close_screen();
-            if before == Screen::Playing {
+            if before == Screen::Playing && !self.screen_over_playing() {
+                if self.ui.chat_screen.is_none() {
+                    self.capture(true);
+                }
                 return;
             }
         }
@@ -725,14 +728,15 @@ impl Game<'_> {
             m.session.villager = p.show_progress;
         }
     }
-    /// ClientboundOpenScreenPacket for the menus Horizon draws.
-    /// `Gui.setScreen`: a screen the server just opened takes the LevelLoadingScreen's place.
-    pub(super) fn replace_loading_screen(&mut self) {
-        let opened = self.screen != Screen::Playing || self.screen_over_playing();
+    /// `Gui.setScreen`: a screen the server just `opened` takes the LevelLoadingScreen's place.
+    /// A pack prompt does not: the loading screen is back once it is answered
+    /// (`PackConfirmScreen.parentScreen`).
+    pub(super) fn replace_loading_screen(&mut self, opened: bool) {
         if let Some(r) = self.remote.as_mut().filter(|_| opened) {
             r.level_load.close_screen();
         }
     }
+    /// ClientboundOpenScreenPacket for the menus Horizon draws.
     pub(super) fn remote_open_screen_body(&mut self, p: play::OpenScreen) {
         // A new RecipeBookComponent owns fresh ghost slots and an overlay,
         // even when the server replaces a menu without a close packet.

@@ -460,11 +460,11 @@ impl Game<'_> {
             C::ContainerSetData(p) => self.apply_container_set_data_packet(&p),
             C::OpenScreen(p) => {
                 self.remote_open_screen(p);
-                self.replace_loading_screen();
+                self.replace_loading_screen(self.screen != Screen::Playing);
             }
             C::MountScreenOpen(p) => {
                 self.remote_open_mount(p);
-                self.replace_loading_screen();
+                self.replace_loading_screen(self.screen != Screen::Playing);
             }
             C::UpdateRecipes(p) => self.remote_recipe_properties(p),
 
@@ -611,11 +611,11 @@ impl Game<'_> {
             C::BlockEntityData(p) => self.remote_block_entity_packet(p),
             C::OpenSignEditor(p) => {
                 self.remote_open_sign_editor(p);
-                self.replace_loading_screen();
+                self.replace_loading_screen(self.sign_edit.is_some());
             }
             C::OpenBook(p) => {
-                self.remote_open_book(p.hand);
-                self.replace_loading_screen();
+                let opened = self.remote_open_book(p.hand);
+                self.replace_loading_screen(opened);
             }
             // handleSetSpawn: ClientLevel.setRespawnData, which spawn compasses point at.
             C::SetDefaultSpawnPosition(p) => self.apply_set_default_spawn_position_packet(p),
@@ -649,7 +649,7 @@ impl Game<'_> {
             // ClientCommonPacketListenerImpl.handleShowDialog / handleClearDialog.
             C::ShowDialog(p) => {
                 self.show_play_dialog(&p.dialog);
-                self.replace_loading_screen();
+                self.replace_loading_screen(self.dialog_open());
             }
             C::ClearDialog(_) => self.clear_dialog(),
             // ClientPacketListener.handleLowDiskSpaceWarning.

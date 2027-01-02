@@ -822,6 +822,27 @@ mod tests {
             .unwrap();
             assert!(!game.remote_screen_up());
             assert!(game.screen != Screen::Playing, "the menu is showing");
+
+            // A pack prompt comes back to the loading screen, whatever opens nothing meanwhile;
+            // a close takes both down.
+            load(game);
+            game.handle_packet(C::ResourcePackPush(
+                horizon_protocol::packets::configuration::ResourcePackPush {
+                    id: 7_u128,
+                    url: "https://example.com/pack.zip".into(),
+                    hash: String::new(),
+                    required: false,
+                    prompt: None,
+                },
+            ))
+            .unwrap();
+            assert!(game.server_packs.prompt.is_some());
+            game.handle_packet(C::OpenBook(play::OpenBook { hand: 0 }))
+                .unwrap();
+            assert!(game.remote_screen_up());
+            game.handle_packet(C::ContainerClose(play::ContainerClose { container: 0 }))
+                .unwrap();
+            assert!(!game.remote_screen_up() && game.server_packs.prompt.is_none());
         });
     }
 
