@@ -27,29 +27,70 @@ pub(super) struct Pending {
     cutout: Option<FxHashSet<(i32, i32)>>,
 }
 
+fn defer_retired_meshes(retired: Vec<SectionMesh>) {
+    if !retired.is_empty() {
+        crate::background_free::defer(retired);
+    }
+}
+
+fn defer_pending(pending: Option<Pending>) {
+    if let Some(pending) = pending {
+        crate::background_free::defer(pending);
+    }
+}
+
 impl Pending {
     /// Takes in the next job, with the same result as applying both in
     /// turn: newer meshes replace waiting ones, tiles meshed again are not
     /// removed, and tiles removed now drop their waiting meshes.
+    ///
+    /// Retired CPU-side meshes are deferred onto [`crate::background_free`] in
+    /// a single batch so render-thread calls avoid allocator decommit stalls
+    /// without saturating the bounded drop queue.
     fn add(
         &mut self,
         meshes: Vec<(TileKey, SectionMesh)>,
         removed: Vec<TileKey>,
         cutout: Option<FxHashSet<(i32, i32)>>,
     ) {
+        let retired = self.add_retiring(meshes, removed, cutout);
+        defer_retired_meshes(retired);
+    }
+
+    fn add_retiring(
+        &mut self,
+        meshes: Vec<(TileKey, SectionMesh)>,
+        removed: Vec<TileKey>,
+        cutout: Option<FxHashSet<(i32, i32)>>,
+    ) -> Vec<SectionMesh> {
+        let mut retired = Vec::new();
         for (key, mesh) in meshes {
             self.removed.remove(&key);
-            if self.meshes.insert(key, mesh).is_none() {
+            if let Some(old) = self.meshes.insert(key, mesh) {
+                retired.push(old);
+            } else {
                 self.order.push_back(key);
             }
         }
         for key in removed {
-            self.meshes.remove(&key);
+            if let Some(old) = self.meshes.remove(&key) {
+                retired.push(old);
+            }
             self.removed.insert(key);
         }
         if cutout.is_some() {
             self.cutout = cutout;
         }
+        retired
+    }
+
+    /// Pops the next queued tile in submission order, skipping keys whose
+    /// waiting mesh was cancelled by a later removal.
+    fn pop_next(&mut self) -> Option<(TileKey, SectionMesh)> {
+        let key = std::iter::from_fn(|| self.order.pop_front())
+            .find(|key| self.meshes.contains_key(key))?;
+        let mesh = self.meshes.remove(&key).expect("pending tile");
+        Some((key, mesh))
     }
 }
 
@@ -670,7 +711,7 @@ impl Renderer {
         if let Some(copies) = &mut self.capture_copies {
             copies.clear_tiles();
         }
-        self.lod_pending = None;
+        defer_pending(self.lod_pending.take());
         self.lod_tracker.clear();
         for tile in std::mem::take(&mut self.lods).into_tiles() {
             self.release_tile(tile);
@@ -752,11 +793,10 @@ impl Renderer {
             let taken = TakenColumns::new(pending.cutout.as_ref(), &self.lod_cutout);
             (around_new, taken)
         };
+        let mut retired = Vec::new();
         while let Some(pending) = &mut self.lod_pending {
             // Keys meshed again keep their place; removed ones are skipped.
-            let next = std::iter::from_fn(|| pending.order.pop_front())
-                .find(|key| pending.meshes.contains_key(key));
-            let Some(key) = next else {
+            let Some((key, mesh)) = pending.pop_next() else {
                 let pending = self.lod_pending.take().expect("pending tiles");
                 self.lod_tracker.finish_batch(
                     &mut self.lods,
@@ -768,17 +808,18 @@ impl Renderer {
                 if let Some(cutout) = pending.cutout {
                     self.set_lod_cutout(cutout);
                 }
-                return;
+                break;
             };
-            let mesh = pending.meshes.remove(&key).expect("pending tile");
             let keep = mesh.keep
                 || around_new.contains(&key)
                 || taken.overlaps(key, pending.cutout.as_ref(), &self.lod_cutout);
             self.upload_lod(key, &mesh, keep);
+            retired.push(mesh);
             if start.elapsed() >= budget {
-                return;
+                break;
             }
         }
+        defer_retired_meshes(retired);
     }
 
     /// The tiles drawn for good, not fading out (`render-capture`).
@@ -1773,5 +1814,85 @@ mod tests {
             lods.remove(&faded);
         }
         assert!(!tracker.has_fading());
+    }
+
+    #[test]
+    fn pending_add_retires_replaced_and_removed_meshes_and_preserves_order() {
+        let k0 = TileKey {
+            x: 0,
+            z: 0,
+            level: 0,
+        };
+        let k1 = TileKey {
+            x: 1,
+            z: 0,
+            level: 0,
+        };
+        let k2 = TileKey {
+            x: 2,
+            z: 0,
+            level: 0,
+        };
+        let mesh_with_vis = |vis: u64| SectionMesh {
+            visibility: vis,
+            ..SectionMesh::default()
+        };
+
+        let mut pending = Pending::default();
+        // Fresh insert retires nothing.
+        let retired = pending.add_retiring(
+            vec![(k0, mesh_with_vis(1)), (k1, mesh_with_vis(2))],
+            Vec::new(),
+            None,
+        );
+        assert!(retired.is_empty());
+
+        // Replacing k0 and removing k1 retires both old meshes in one batch while
+        // keeping k0 ahead of newly added k2.
+        let retired = pending.add_retiring(
+            vec![(k0, mesh_with_vis(10)), (k2, mesh_with_vis(30))],
+            vec![k1],
+            None,
+        );
+        let retired_vis: Vec<u64> = retired.iter().map(|m| m.visibility).collect();
+        assert_eq!(retired_vis, vec![1, 2]);
+        assert!(pending.removed.contains(&k1));
+
+        // pop_next yields k0 (replacement, preserving original queue position) then k2,
+        // skipping cancelled k1.
+        let (key, mesh) = pending.pop_next().expect("k0");
+        assert_eq!((key, mesh.visibility), (k0, 10));
+        let (key, mesh) = pending.pop_next().expect("k2");
+        assert_eq!((key, mesh.visibility), (k2, 30));
+        assert!(pending.pop_next().is_none());
+        assert!(pending.meshes.is_empty());
+    }
+
+    #[test]
+    fn pending_and_section_mesh_defer_cleanly_off_main() {
+        fn assert_send_static<T: Send + 'static>() {}
+        assert_send_static::<SectionMesh>();
+        assert_send_static::<Vec<SectionMesh>>();
+        assert_send_static::<Pending>();
+
+        // Verify empty batch is a no-op and non-empty batch + Pending defer without panicking.
+        defer_retired_meshes(Vec::new());
+        defer_retired_meshes(vec![SectionMesh::default(), SectionMesh::default()]);
+
+        let mut pending = Pending::default();
+        pending.add(
+            vec![(
+                TileKey {
+                    x: 0,
+                    z: 0,
+                    level: 1,
+                },
+                SectionMesh::default(),
+            )],
+            Vec::new(),
+            None,
+        );
+        defer_pending(Some(pending));
+        defer_pending(None);
     }
 }

@@ -228,9 +228,8 @@ fn weaker_longer_effect_returns_with_its_flags_and_removal_clears_the_chain() {
 
 /// `LivingEntity.playSecondaryHurtSound`: a `thorns` hit that lands whole
 /// sounds `enchant.thorns.hit` where the mob stands, after its own hurt
-/// sound and for a silent mob too (`level.playSound`, not the mob's). The
-/// rest of a stronger hit inside the hurt cooldown makes no sound, and
-/// another kind of hit makes none.
+/// sound, unless the mob is silent. The rest of a stronger hit inside the
+/// hurt cooldown makes no sound, and another kind of hit makes none.
 #[test]
 fn a_thorns_hit_sounds_where_the_mob_stands() {
     let mut fixture = crate::health::TestLevel::new(0);
@@ -257,7 +256,6 @@ fn a_thorns_hit_sounds_where_the_mob_stands() {
     };
     let mut m = witch();
     m.position = Vec3::new(1.0, 2.0, 3.0);
-    m.silent = true;
     assert!(m.damage(level, 4.0, thorns));
     assert_eq!(
         sounds(&m),
@@ -266,6 +264,11 @@ fn a_thorns_hit_sounds_where_the_mob_stands() {
     m.outbox.clear();
     m.damage(level, 8.0, thorns);
     assert!(sounds(&m).is_empty(), "inside the hurt cooldown");
+
+    let mut silent = witch();
+    silent.silent = true;
+    assert!(silent.damage(level, 4.0, thorns));
+    assert!(sounds(&silent).is_empty(), "a silent mob");
 
     let mut loud = witch();
     assert!(loud.damage(level, 4.0, thorns));

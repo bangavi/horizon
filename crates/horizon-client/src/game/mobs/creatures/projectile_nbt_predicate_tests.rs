@@ -304,6 +304,35 @@ fn a_kill_by_arrow_tests_the_arrow_compound() {
     });
 }
 
+/// A villager that turns dies inside `/damage`: its killing blow already has the direct
+/// entity that `by` names, not the zombie that `from` names.
+#[test]
+#[ignore = "daily"]
+fn a_villager_turned_by_damage_by_an_arrow_has_an_arrow_direct_entity() {
+    let criteria = r#"
+        "arrow": {"trigger": "minecraft:player_killed_entity", "conditions": {"killing_blow":
+            {"direct_entity": {"minecraft:entity_type": "minecraft:arrow"}}}},
+        "zombie": {"trigger": "minecraft:player_killed_entity", "conditions": {"killing_blow":
+            {"direct_entity": {"minecraft:entity_type": "minecraft:zombie"}}}}"#;
+    with_criteria("turned-villager", criteria, |game| {
+        game.set_allow_commands(true);
+        for command in [
+            "difficulty hard",
+            "summon villager 2.5 64 0.5 {NoAI:1b}",
+            "summon zombie 5.5 64 0.5 {NoAI:1b}",
+            "summon arrow 2.5 70 0.5 {NoGravity:1b}",
+            "damage @e[type=villager,limit=1] 1 minecraft:player_attack by @s",
+            "damage @e[type=villager,limit=1] 1000 minecraft:mob_attack \
+             by @e[type=arrow,limit=1] from @e[type=zombie,limit=1]",
+        ] {
+            assert!(game.run_command(command), "{command}");
+        }
+        assert_eq!(game.stats.get("custom", "minecraft:mob_kills"), 1);
+        assert!(game.adv.progress.has(ID, "arrow"));
+        assert!(!game.adv.progress.has(ID, "zombie"));
+    });
+}
+
 #[test]
 #[ignore = "daily"]
 fn wind_and_water_kills_keep_the_direct_projectiles_compound() {
