@@ -1,6 +1,6 @@
 impl Game<'_> {
     /// The prompt or dialog in front of the game's own screen: vanilla's screen is that one.
-    pub(in crate::game) fn modal_screen_id(&self) -> Option<&'static str> {
+    fn modal_screen_id(&self) -> Option<&'static str> {
         observed_overlay_id(&[
             (self.session_joins.asking(), "session_join_prompt"),
             (self.command_prompt.is_some(), "command_prompt"),
