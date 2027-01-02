@@ -128,6 +128,8 @@ pub struct Hook {
     /// `Projectile.leftOwner`: set once the bobber has cleared the angler's
     /// vehicle tree, which it may hit from then on.
     pub left_owner: bool,
+    /// The part of a dragon it was last seen hooked in (`in_gone_part`).
+    pub dragon_part: Option<u32>,
     pub last_deflected_by: Option<u32>,
     pub needs_sync: bool,
     pub tick_count: i32,
@@ -370,6 +372,7 @@ impl Hook {
             velocity: v,
             state: State::Flying,
             left_owner: false,
+            dragon_part: None,
             last_deflected_by: None,
             needs_sync: false,
             tick_count: 0,
@@ -388,6 +391,16 @@ impl Hook {
             base: Default::default(),
             random,
         }
+    }
+
+    /// Whether it is hooked in `id`, the part of a dragon that is gone. Nothing removes a part
+    /// (`Entity.isRemoved`), so the hook stays where that was.
+    fn in_gone_part<H: FishingHost + ?Sized>(&mut self, host: &H, id: u32) -> bool {
+        if host.is_dragon_part(id) {
+            self.dragon_part = Some(id);
+            return false;
+        }
+        self.dragon_part == Some(id)
     }
 
     pub fn hit_entity(&mut self, id: u32, deflects: bool) -> EntityCollision {
@@ -476,6 +489,7 @@ impl Hook {
             velocity: Vec3::ZERO,
             state: State::Flying,
             left_owner: false,
+            dragon_part: None,
             last_deflected_by: None,
             needs_sync: false,
             tick_count: 0,
@@ -775,6 +789,8 @@ pub trait FishingHost {
     /// The other pickable entities a hook can catch, with their boxes: what hangs on or lies on a
     /// block, falling blocks, End crystals and the dragon's parts.
     fn pickable_hook_targets(&self) -> Vec<(u32, Aabb)>;
+    /// Whether `id` is a part of a dragon in this level, dying or not.
+    fn is_dragon_part(&self, id: u32) -> bool;
     /// The position and the height of the `pickable_hook_targets` entity `id`.
     fn pickable_hook_target(&self, id: u32) -> Option<(Vec3, f64)>;
     /// Changes the velocity of the falling block `id`, if it is one.

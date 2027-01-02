@@ -333,6 +333,32 @@ fn an_arrow_bounces_off_a_falling_block() {
     assert!(game.creatures.projectiles[0].position.x < 2.01);
 }
 
+/// Vanilla ticks its entities one after the other, so what the first shot of a tick breaks is
+/// gone for the second (`Entity.canBeHitByProjectile`), which flies on past it.
+#[test]
+#[ignore = "daily"]
+fn the_second_shot_of_a_tick_flies_past_what_the_first_broke() {
+    let mut resources = None;
+    let mut game = game(&mut resources);
+    for kind in ["snowball", "arrow"] {
+        assert!(game.run_command("summon minecraft:cushion 2.5 64 8.5"));
+        let shot = format!("summon minecraft:{kind} 1.5 64.2 8.5 {{Motion:[2.0d,0.0d,0.0d]}}");
+        for _ in 0..2 {
+            assert!(game.run_command(&shot));
+        }
+        game.tick_projectiles().unwrap();
+        assert!(game.cushions.is_empty());
+        let flying: Vec<_> = (game.creatures.projectiles.iter())
+            .map(|p| (p.position.x, p.velocity.x))
+            .collect();
+        assert!(
+            matches!(flying[..], [(x, speed)] if x > 3.4 && speed > 1.9),
+            "{kind}: {flying:?}"
+        );
+        game.creatures.projectiles.retain(|_| false);
+    }
+}
+
 /// `Projectile.canHitEntity`: until a projectile has left its owner it can't hit
 /// what the owner rides. A snowball thrown straight down passes the thrower's own
 /// cushion, a player's or a mob's, and breaks one they are not seated on.

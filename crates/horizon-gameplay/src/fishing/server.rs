@@ -725,8 +725,10 @@ pub fn tick_fishing_extracted<H: FishingHost + ?Sized>(host: &mut H, mut h: Hook
                         .map(|t| (t.position, crate::tnt::PrimedTnt::SIZE))
                 })
                 .or_else(|| host.pickable_hook_target(id));
+            let in_gone_part = h.in_gone_part(host, id);
             match hooked {
                 Some((at, height)) => h.position = Vec3::new(at.x, at.y + height * 0.8, at.z),
+                None if in_gone_part => {}
                 None => h.state = State::Flying,
             }
             return Some(h);

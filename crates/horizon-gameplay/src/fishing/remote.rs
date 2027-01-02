@@ -192,13 +192,15 @@ pub fn tick_remote_hooks<H: FishingHost + ?Sized>(host: &mut H) {
         h.position = h.lerp.step(h.position);
         let before = h.position;
         let owner = host.player().map(|p| p.position);
-        (h.position, h.velocity, h.state, h.on_ground) = client_hook_step(
-            host,
-            h.id,
-            owner,
-            (h.position, h.velocity, h.state, h.on_ground),
-            &mut h.random,
-        );
+        if !matches!(h.state, State::Hooked(id) if h.in_gone_part(host, id)) {
+            (h.position, h.velocity, h.state, h.on_ground) = client_hook_step(
+                host,
+                h.id,
+                owner,
+                (h.position, h.velocity, h.state, h.on_ground),
+                &mut h.random,
+            );
+        }
         h.lerp.moved(h.position.subtract(before));
         host.hook_slot_mut().put_back(h);
     }
@@ -212,13 +214,15 @@ pub fn tick_remote_hooks<H: FishingHost + ?Sized>(host: &mut H) {
             .iter()
             .find(|m| m.id == h.owner)
             .map(|m| m.position);
-        (h.position, h.velocity, h.state, h.on_ground) = client_hook_step(
-            host,
-            h.id,
-            owner,
-            (h.position, h.velocity, h.state, h.on_ground),
-            &mut h.random,
-        );
+        if !matches!(h.state, State::Hooked(id) if h.in_gone_part(host, id)) {
+            (h.position, h.velocity, h.state, h.on_ground) = client_hook_step(
+                host,
+                h.id,
+                owner,
+                (h.position, h.velocity, h.state, h.on_ground),
+                &mut h.random,
+            );
+        }
         h.lerp.moved(h.position.subtract(before));
     }
     host.set_remote_hooks(hooks);

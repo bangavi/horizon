@@ -63,30 +63,28 @@ fn exposure_region(center: [f64; 3], radius: f32) -> impl Iterator<Item = [i32; 
     })
 }
 
-/// The wind charges that met a boat or a minecart in a tick's projectile pass,
-/// and the pearls that met an End crystal, as they were before it: one whose
-/// target an earlier hit of the tick breaks ticks again without it
-/// (`Game::broken_vehicle_retick`).
+/// The projectiles that met something a hit can break (a boat, a cushion, an End crystal) in a
+/// tick's projectile pass, as they were before it: one whose target an earlier hit of the tick
+/// breaks ticks again without it (`Game::broken_vehicle_retick`).
 pub(super) struct VehicleWinds {
-    vehicles: Vec<u32>,
+    breakable: Vec<u32>,
     before: Vec<Projectile>,
     /// Each projectile that met a crystal, and that crystal's own id: the
     /// hit names its slot, which moves when an earlier hit destroys one.
     crystals: Vec<(u32, u32)>,
 }
 impl VehicleWinds {
-    /// `p` before its tick, when it may come to need a second one.
-    pub(super) fn before(&self, p: &Projectile, crystals: &[Crystal]) -> Option<Projectile> {
-        let wind = matches!(
-            p.kind,
-            ProjectileKind::WindCharge | ProjectileKind::BreezeWindCharge
-        );
-        let pearl = matches!(p.kind, ProjectileKind::EnderPearl);
-        (wind && p.guest.is_none() && !self.vehicles.is_empty() || pearl && !crystals.is_empty())
-            .then(|| p.clone())
+    /// `p` before its tick, when it may come to need a second one: only after an earlier hit.
+    pub(super) fn before(
+        &self,
+        p: &Projectile,
+        crystals: &[Crystal],
+        hit_earlier: bool,
+    ) -> Option<Projectile> {
+        let breakable = !self.breakable.is_empty() || !crystals.is_empty();
+        (hit_earlier && breakable && !p.stuck).then(|| p.clone())
     }
-    /// Keeps `before` when the `hit` of `projectile`'s tick is a boat, a
-    /// minecart or a crystal.
+    /// Keeps `before` when the `hit` of `projectile`'s tick is something breakable.
     pub(super) fn met(
         &mut self,
         projectile: u32,
@@ -106,7 +104,7 @@ impl VehicleWinds {
         if let Some(crystal) = crystal {
             self.crystals.push((projectile, crystal.id));
         }
-        if crystal.is_some() || self.vehicles.contains(&id) {
+        if crystal.is_some() || self.breakable.contains(&id) {
             self.before.extend(before);
         }
     }
@@ -433,29 +431,34 @@ impl Game<'_> {
         self.creatures.wind_source = None;
         burst
     }
-    /// The boats and minecarts of this tick's projectile pass.
+    /// What is there for a projectile's hit to break, besides End crystals.
+    fn breakable_targets(&self) -> impl Iterator<Item = u32> + '_ {
+        (self.boats.iter().map(|b| b.id))
+            .chain(self.carts.iter().map(|c| c.id))
+            .chain(self.item_frames.iter().map(|f| f.id))
+            .chain(self.paintings.iter().map(|p| p.id))
+            .chain(self.cushions.iter().map(|c| c.id))
+            .chain(self.knot_boxes().map(|(id, _)| id))
+            .chain((self.armor_stands.iter().filter(|a| a.health > 0.0)).map(|a| a.id))
+    }
     pub(super) fn vehicle_winds(&self) -> VehicleWinds {
         VehicleWinds {
-            vehicles: (self.boats.iter().map(|b| b.id))
-                .chain(self.carts.iter().map(|c| c.id))
-                .collect(),
+            breakable: self.breakable_targets().collect(),
             before: Vec::new(),
             crystals: Vec::new(),
         }
     }
     /// The hit to resolve for `p`. Vanilla ticks its entities one after the
-    /// other, so a wind charge never meets a boat or a minecart that an earlier
-    /// charge of the same tick broke (`Entity.canBeHitByProjectile`: alive):
-    /// it flies on to the next one in its way, or past. Here the tick's hits
-    /// were all found first, so such a charge (`winds` holds it as it was
-    /// before the tick) ticks again now, without the broken vehicle. None: it
-    /// met nothing this time and flies on. A pearl and an End crystal are the
-    /// same; any other projectile on a crystal that is gone hits nothing there.
+    /// other, so a projectile never meets what an earlier one of the same tick
+    /// broke (`Entity.canBeHitByProjectile`: alive): it flies on to the next
+    /// thing in its way, or past. Here the tick's hits were all found first, so
+    /// such a projectile (`met` holds it as it was before the tick) ticks again
+    /// now, without what is gone. None: it met nothing this time and flies on.
     pub(super) fn broken_vehicle_retick(
         &mut self,
         p: Projectile,
         mut hit: Hit,
-        winds: &mut VehicleWinds,
+        met: &mut VehicleWinds,
     ) -> Option<(Projectile, Hit)> {
         let Hit::Entity {
             who: Who::Mob(id),
@@ -464,7 +467,7 @@ impl Game<'_> {
         else {
             return Some((p, hit));
         };
-        if let Some(&(_, crystal)) = winds.crystals.iter().find(|(met, _)| *met == p.id) {
+        if let Some(&(_, crystal)) = met.crystals.iter().find(|(met, _)| *met == p.id) {
             let slot = self.crystals.iter().position(|c| c.id == crystal);
             // A slot no crystal has: `hit_special` refuses it.
             let who = Who::Mob(slot.map_or(u32::MAX, |slot| CRYSTAL_IDS + slot as u32));
@@ -473,37 +476,24 @@ impl Game<'_> {
                 return Some((p, hit));
             }
         }
-        let Some(k) = winds.before.iter().position(|w| w.id == p.id) else {
+        let Some(k) = met.before.iter().position(|w| w.id == p.id) else {
             return Some((p, hit));
         };
-        let mut again = winds.before.swap_remove(k);
-        if self.boats.iter().any(|b| b.id == id) || self.carts.iter().any(|c| c.id == id) {
+        let mut before = met.before.swap_remove(k);
+        if self.breakable_targets().any(|target| target == id) {
             return Some((p, hit));
         }
-        let mut targets = self.projectile_targets();
-        if again.owner != Some(Who::Player) || super::lan_pvp::meets_players(&again.kind) {
-            targets.extend(self.lan_projectile_targets());
-        }
-        self.drop_no_physics_stands(&again.kind, &mut targets);
-        let border = Some(self.border.bounds());
-        let (mut keep, mut hit) = {
-            let w = self.mob_world_base(&[]);
-            let (who, boxes) = self.projectile_owner_tree(&again, &targets);
-            again.tick(&super::creatures::ProjWorld {
-                w: &w,
-                targets: &targets,
-                owner_tree: Some((&who, &boxes)),
-                border,
-            })
-        };
-        // The first run of this tick already gave these.
+        // The first run of this tick already gave its shoot event and its bubbles.
+        before.has_been_shot = p.has_been_shot;
+        let (mut again, mut keep, mut hit, events) = self.projectile_flight(before, false);
         again.take_shoot_event();
         again.bubble_surfaces.clear();
         // AbstractWindCharge.tick: above the world's top it bursts.
-        if keep
-            && !matches!(again.kind, ProjectileKind::EnderPearl)
-            && above_the_top(self.world.shape, again.position.y)
-        {
+        let wind = matches!(
+            again.kind,
+            ProjectileKind::WindCharge | ProjectileKind::BreezeWindCharge
+        );
+        if keep && wind && above_the_top(self.world.shape, again.position.y) {
             keep = false;
             hit = Hit::Block {
                 pos: [0; 3],
@@ -511,8 +501,31 @@ impl Game<'_> {
                 face: [0; 3],
             };
         }
-        if keep {
-            self.add_projectile(again.clone());
+        // One that outlives a hit, such as a piercing arrow, is still in the level.
+        let listed = (self.creatures.projectiles.iter()).position(|q| q.id == again.id);
+        match (listed, keep) {
+            (Some(i), true) => {
+                let again = again.clone();
+                self.creatures.projectiles.store_back(i, again);
+            }
+            (Some(i), false) => {
+                self.creatures.projectiles.remove(i);
+            }
+            (None, true) => {
+                self.add_projectile(again.clone());
+            }
+            (None, false) => {}
+        }
+        for (at, event) in events {
+            use horizon_client::arrows::ArrowEvent;
+            if !matches!(
+                event,
+                ArrowEvent::Particle { .. }
+                    | ArrowEvent::BubbleColumnParticles { .. }
+                    | ArrowEvent::ShootEvent
+            ) {
+                self.arrow_event(at, event);
+            }
         }
         (hit != Hit::None).then_some((again, hit))
     }

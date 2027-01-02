@@ -406,7 +406,7 @@ impl Game<'_> {
                     }
                     // The projectile as it was, to fly on if a mod cancels its impact.
                     let before = (hear && !p.stuck).then(|| p.clone());
-                    let wind_before = vehicle_winds.before(p, &self.crystals);
+                    let whole = vehicle_winds.before(p, &self.crystals, !hits.is_empty());
                     let mob_shot = !matches!(p.owner, Some(Who::Player));
                     // A player's arrows, snowballs and eggs meet every player; a
                     // guest's flies from that guest (Projectile.getOwner), not
@@ -625,7 +625,7 @@ impl Game<'_> {
                         keep_flags[i] = false;
                         return;
                     }
-                    vehicle_winds.met(p.id, wind_before, hit, &self.crystals);
+                    vehicle_winds.met(p.id, whole, hit, &self.crystals);
                     if hit != Hit::None {
                         if let Some(before) = before {
                             impacts.push(Impact {

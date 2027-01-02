@@ -70,6 +70,7 @@ fn cast_hook() -> Hook {
         velocity: Vec3::new(1.0, 0.0, 0.0),
         state: State::Flying,
         left_owner: false,
+        dragon_part: None,
         last_deflected_by: None,
         needs_sync: false,
         tick_count: 0,
@@ -300,6 +301,44 @@ fn a_flying_hook_catches_an_item_frame_and_a_falling_block() {
             let pulled = game.falling[0].velocity;
             let expected = Vec3::new(-0.16, -0.1784, 0.0);
             assert!(pulled.distance_squared(expected) < 1.0e-9, "{pulled:?}");
+        });
+    });
+}
+
+/// `EnderDragonPart` is never removed and its `isAlive` says just that: a hook rides the part of
+/// a dying dragon, and stays where it was once the dragon is gone.
+#[test]
+#[ignore = "daily"]
+fn a_hook_stays_on_the_part_of_a_dragon_that_dies() {
+    mod_platform::testing::with_mods(Default::default(), || {
+        crate::game::native_entity_refs::tests::with_game(|game| {
+            game.build_registries();
+            game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 64.0, 0.5)).unwrap());
+            let rod = ItemStack::new("minecraft:fishing_rod", 1);
+            game.offhand = Some(rod.clone());
+            let mut dragon = crate::game::dragon::Dragon::new(Vec3::new(8.5, 65.0, 0.5), 0.0, 0);
+            dragon.id = 500;
+            dragon.health = 0.0;
+            dragon.parts[2].0 = Vec3::new(4.5, 64.0, 0.5);
+            game.dragon.replace(dragon);
+            // Part 2 is the body, 5 wide and 3 tall.
+            let mut hook = cast_hook();
+            hook.velocity = Vec3::new(2.0, 0.0, 0.0);
+            game.hook.put_back(hook);
+            game.tick_fishing();
+            let hooked = |game: &Game<'_>| game.hook.as_ref().unwrap().hooked_in();
+            assert_eq!(hooked(game), Some(503));
+            game.dragon.as_mut().unwrap().parts[2].0.y = 70.0;
+            game.tick_fishing();
+            let on_body = Vec3::new(4.5, 72.4, 0.5);
+            assert_eq!(game.hook.as_ref().unwrap().position, on_body);
+            game.dragon.take();
+            for _ in 0..3 {
+                game.tick_fishing();
+            }
+            assert_eq!(hooked(game), Some(503));
+            assert_eq!(game.hook.as_ref().unwrap().position, on_body);
+            assert_eq!(game.retrieve_hook(&rod), 5);
         });
     });
 }

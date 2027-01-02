@@ -172,11 +172,15 @@ impl FishingHost for Game<'_> {
     fn pickable_hook_targets(&self) -> Vec<(u32, Aabb)> {
         let mut targets = self.attached_and_falling_boxes();
         targets.extend(self.crystals.iter().map(|c| (c.id, c.bounds())));
-        for d in self.dragon.iter().filter(|d| d.alive()) {
+        // `EnderDragonPart.isAlive`: nothing removes a part, a dying dragon's neither.
+        for d in self.dragon.iter() {
             targets.extend((d.id + 1..).zip(d.part_boxes()));
         }
         targets.retain(|&(id, _)| id != 0);
         targets
+    }
+    fn is_dragon_part(&self, id: u32) -> bool {
+        (self.dragon.iter()).any(|d| (d.id + 1..).zip(d.part_boxes()).any(|(part, _)| part == id))
     }
     fn pickable_hook_target(&self, id: u32) -> Option<(Vec3, f64)> {
         // `HangingEntity.recalculateBoundingBox`: one stands at the centre of its box.

@@ -471,7 +471,7 @@ impl Game<'_> {
             // Replaying a canceled impact must not repeat the first-tick event
             // already queued by the original tick.
             before.has_been_shot = hits[impact.hit_slot].0.has_been_shot;
-            let (p, keep, events) = self.native_projectile_through(before);
+            let (p, keep, _, events) = self.projectile_flight(before, true);
             flown.extend(events);
             match (present, keep) {
                 (Some(i), true) => {
@@ -502,13 +502,14 @@ impl Game<'_> {
         arrow_events.extend(flown);
     }
 
-    /// `p`, as it was before its tick, flown that tick through what it hit
-    /// (`Projectile::tick_through`, `arrows::tick_through`): the projectile after
-    /// it, whether it stays, and the arrow events it made.
-    fn native_projectile_through(
+    /// `p`, as it was before its tick, flown that tick again, `through` what it hit
+    /// (`Projectile::tick_through`, `arrows::tick_through`) or up to what is there now: the
+    /// projectile after it, whether it stays, its hit, and the arrow events it made.
+    pub(super) fn projectile_flight(
         &self,
         mut p: Projectile,
-    ) -> (Projectile, bool, Vec<(Vec3, ArrowEvent)>) {
+        through: bool,
+    ) -> (Projectile, bool, Hit, Vec<(Vec3, ArrowEvent)>) {
         let mob_shot = !matches!(p.owner, Some(Who::Player));
         let pvp = !mob_shot && meets_players(&p.kind);
         // A guest's shot flies from that guest, as in `tick_projectiles`.
@@ -527,22 +528,32 @@ impl Game<'_> {
         self.drop_no_physics_stands(&p.kind, &mut targets);
         let rain = self.arrow_rain();
         let scene = self.arrow_scene(&rain);
-        let (keep, _) = if p.arrow.is_some() {
-            if p.left_owner {
-                horizon_client::arrows::tick_through_tree(&mut p, &scene, &targets, &[], &[])
+        let (keep, hit) = if p.arrow.is_some() {
+            let (who, boxes) = if p.left_owner {
+                Default::default()
             } else {
-                let (who, boxes) = self.thrown_ridden(p.collision_owner(), &targets);
-                horizon_client::arrows::tick_through_tree(&mut p, &scene, &targets, &who, &boxes)
-            }
+                self.thrown_ridden(p.collision_owner(), &targets)
+            };
+            let fly = if through {
+                horizon_client::arrows::tick_through_tree
+            } else {
+                horizon_client::arrows::tick_tree
+            };
+            fly(&mut p, &scene, &targets, &who, &boxes)
         } else {
             let w = self.mob_world_base(&[]);
             let (who, boxes) = self.projectile_owner_tree(&p, &targets);
-            p.tick_through(&ProjWorld {
+            let world = ProjWorld {
                 w: &w,
                 targets: &targets,
                 owner_tree: Some((&who, &boxes)),
                 border: Some(self.border.bounds()),
-            })
+            };
+            if through {
+                p.tick_through(&world)
+            } else {
+                p.tick(&world)
+            }
         };
         if shooter.is_some() {
             p.owner = Some(Who::Player);
@@ -553,7 +564,7 @@ impl Game<'_> {
             .as_mut()
             .map(|a| a.events.drain(..).map(|e| (at, e)).collect())
             .unwrap_or_default();
-        (p, keep, events)
+        (p, keep, hit, events)
     }
 }
 
