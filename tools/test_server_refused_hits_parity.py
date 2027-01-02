@@ -55,15 +55,15 @@ def thrown(server):
     blocks = ['damage @e[tag=protected,limit=1] 30 minecraft:generic',
               'effect give @e[type=minecraft:pig] minecraft:instant_health 1 20 true',
               'execute as @e[type=minecraft:pig] at @s if block ~ ~-0.3 ~ minecraft:air run tag @s add thrown']
-    for x, tag in pigs.values():
-        server.run(f'summon minecraft:pig {x} -60 8 {{Tags:["{tag}"],PersistenceRequired:1b,Health:1000f,attributes:['
-                       '{id:"minecraft:max_health",base:1000d},{id:"minecraft:movement_speed",base:0d}]}')
-    server.ticks(10)
     for i, command in enumerate(blocks):
         server.run(f'setblock {i} -60 0 minecraft:repeating_command_block{{auto:1b,Command:\'{command}\'}}')
-    server.ticks(10)
+    # The zoglins come first, so that they also act first in each tick: the pig's own turn can end its immunity, and
+    # the command block renews it before the zoglin's next turn.
     for x, _ in pigs.values():
         server.run(f'summon minecraft:zoglin {x} -60 10 {{PersistenceRequired:1b}}')
+    for x, tag in pigs.values():
+        server.run(f'summon minecraft:pig {x} -60 8 {{Tags:["{tag}"],PersistenceRequired:1b,Health:1000f,attributes:['
+                   '{id:"minecraft:max_health",base:1000d},{id:"minecraft:movement_speed",base:0d}]}')
     server.ticks(200)
     found = {f'thrown: {name}': server.passes(f'if entity @e[tag={tag},tag=thrown]') for name, (_, tag) in pigs.items()}
     for i in range(len(blocks)):
