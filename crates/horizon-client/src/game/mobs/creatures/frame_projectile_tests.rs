@@ -374,9 +374,9 @@ fn the_second_shot_of_a_tick_flies_past_what_the_first_broke() {
             matches!(back[..], [speed] if speed < 0.0),
             "{kind}: {back:?}"
         );
-        let heard = game.audio.capture.take().unwrap();
-        let deflects = heard.iter().filter(|s| s.event.contains("breeze.deflect"));
-        assert_eq!(deflects.count(), 1, "{kind}: {heard:?}");
+        game.audio.capture = None;
+        let heard: Vec<_> = (game.bound_sounds.drain(..)).map(|s| s.name).collect();
+        assert_eq!(heard, ["minecraft:entity.breeze.deflect"], "{kind}");
         game.creatures.projectiles.retain(|_| false);
         game.mobs.clear();
     }
