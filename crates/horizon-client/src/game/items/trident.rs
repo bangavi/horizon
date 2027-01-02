@@ -1175,13 +1175,18 @@ impl Game<'_> {
                         }
                     }
                 }
-                // Boats, minecarts, primed TNT and armor stands that are not
-                // markers are pickable too (`isPickable`).
+                // Boats, minecarts, primed TNT, armor stands that are not
+                // markers, falling blocks and what hangs or lies on a block
+                // are pickable too (`isPickable`).
                 if !t.dealt_damage {
                     for (who, b) in self
                         .vehicle_targets()
                         .into_iter()
                         .chain(self.tnts.iter().map(|t| (Who::Mob(t.id), t.bounds())))
+                        .chain(
+                            (self.attached_and_falling_boxes().into_iter())
+                                .map(|(id, b)| (Who::Mob(id), b)),
+                        )
                         .chain(
                             self.armor_stands
                                 .iter()
@@ -1421,7 +1426,8 @@ impl Game<'_> {
                         } else if self.armor_stands.iter().any(|a| a.id == id) {
                             // ArmorStand.hurtServer: `trident` always kills a stand.
                             let by = t.guest.map_or(Target::Player, Target::Guest);
-                            self.command_damage_stand(id, "minecraft:trident", Some(by));
+                            let trident = Some("minecraft:trident");
+                            self.damage_stand_by(id, "minecraft:trident", Some(by), trident);
                         } else {
                             // BlockAttachedEntity.hurtServer: a frame's item comes
                             // out, or the frame, painting, cushion or knot breaks.

@@ -521,9 +521,15 @@ impl Game<'_> {
         causing: Option<Target>,
     ) -> bool {
         let (creative, _) = self.causing_abilities(causing);
-        if self
-            .hanging_damage_type(id, damage_type, creative)
-            .is_none()
+        let Some(kind) = self.hanging_damage_type(id, damage_type, creative) else {
+            return false;
+        };
+        // A knot tied in the level has no saved tag: a mod's `Invulnerable` is on the knot itself.
+        let natural = self.resident_entities.knots.iter().find(|k| k.id == id);
+        let damage = &self.health_resources.damage;
+        if (natural.is_some_and(|k| k.base.invulnerable)
+            && !creative
+            && !damage.in_tag(kind, "minecraft:bypasses_invulnerability"))
             || self.mob_griefing_refuses(causing)
         {
             return false;

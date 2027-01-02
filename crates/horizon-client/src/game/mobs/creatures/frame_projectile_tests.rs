@@ -276,6 +276,12 @@ fn an_arrow_breaks_paintings_cushions_and_leash_knots() {
     assert_eq!(dropped(&game, "minecraft:painting"), 1);
     shoot_from(&mut game, 64.15, 8.5);
     assert!(game.cushions.is_empty());
+    // `Entity.isInvulnerableToBase`: a mod's `Invulnerable` is on the knot itself.
+    game.resident_entities.knots[0].base.invulnerable = true;
+    let knot = game.resident_entities.knots[0].id;
+    let refused = game.hurt_attached(knot, None, "minecraft:arrow");
+    assert_eq!(refused, Some(false));
+    game.resident_entities.knots[0].base.invulnerable = false;
     shoot(&mut game, 11.5);
     assert!(game.resident_entities.knots.is_empty());
     let pig = game.mobs.iter().find(|m| m.id == pig).unwrap();
@@ -285,6 +291,31 @@ fn an_arrow_breaks_paintings_cushions_and_leash_knots() {
         game.creatures.projectiles.is_empty(),
         "every arrow is spent"
     );
+}
+
+/// A thrown trident flies in a list of its own, and meets the same entities.
+#[test]
+#[ignore = "daily"]
+fn a_thrown_trident_hits_frames_and_paintings() {
+    let mut resources = None;
+    let mut game = game(&mut resources);
+    for command in [
+        "summon minecraft:painting 3.5 64.5 5.5 {block_pos:[I;3,64,5],facing:1b,variant:\"minecraft:kebab\"}",
+        "summon minecraft:item_frame 3.5 64.5 8.5 {Facing:4b}",
+    ] {
+        assert!(game.run_command(command), "{command}");
+    }
+    for z in [5.5, 8.5] {
+        let from = Vec3::new(0.5, 64.5, z);
+        let mut trident = crate::game::trident::ThrownTrident::remote(900, from, 0.0, 0.0);
+        trident.velocity = Vec3::new(4.0, 0.0, 0.0);
+        game.tridents.push(trident);
+        game.tickets.update(None);
+        game.tick_tridents();
+        assert!(game.tridents[0].dealt_damage);
+        game.tridents.clear();
+    }
+    assert!(game.paintings.is_empty() && game.item_frames.is_empty());
 }
 
 /// `FallingBlockEntity.isPickable`, whose `hurtServer` refuses every hit: the

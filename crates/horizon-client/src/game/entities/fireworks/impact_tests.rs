@@ -386,6 +386,44 @@ fn a_rocket_goes_off_on_boats_and_stands_and_its_blast_breaks_the_stand() {
     }
 }
 
+/// `DamageSources.fireworks(this, owner)`: an enchantment that spares its wearer from rockets
+/// looks at the rocket (`direct_attacker`), whoever shot it.
+#[test]
+#[ignore = "daily"]
+fn a_stand_immune_to_rockets_stays_when_a_player_shoots_one() {
+    with_probe(Action::Allow, true, |game, _| {
+        let tables = game.world_tables.as_mut().and_then(Arc::get_mut).unwrap();
+        let mut enchantments = (*tables.stations.enchantments).clone();
+        let frost_walker = (enchantments.list.iter_mut())
+            .find(|e| &*e.id == "minecraft:frost_walker")
+            .unwrap();
+        frost_walker.effects["minecraft:damage_immunity"] = serde_json::json!([{
+            "effect": {},
+            "requirements": {
+                "condition": "minecraft:entity_properties",
+                "entity": "direct_attacker",
+                "predicate": {"minecraft:entity_type": "minecraft:firework_rocket"},
+            },
+        }]);
+        Arc::make_mut(&mut tables.stations).enchantments = Arc::new(enchantments);
+        for (id, worn) in [(72, true), (73, false)] {
+            let at = Vec3::new(3.0, 64.0, if worn { 0.5 } else { 2.5 });
+            let mut stand = horizon_client::entities::ArmorStand::new(id, at, 0.0);
+            let mut boots = horizon_client::items::ItemStack::new("minecraft:diamond_boots", 1);
+            boots.data_mut().enchantments = vec![("minecraft:frost_walker".into(), 1)];
+            stand.equipment[horizon_items::equipment::FEET] = worn.then_some(boots);
+            game.armor_stands.push(stand);
+        }
+        let by = Some(crate::game::commands::Target::Player);
+        for id in [72, 73] {
+            let rocket = Some("minecraft:firework_rocket");
+            game.damage_stand_by(id, "minecraft:fireworks", by, rocket);
+        }
+        let left: Vec<u32> = game.armor_stands.iter().map(|a| a.id).collect();
+        assert_eq!(left, [72]);
+    });
+}
+
 /// `dealExplosionDamage` needs a clear line to the feet or the middle.
 #[test]
 #[ignore = "daily"]

@@ -747,7 +747,8 @@ impl Game<'_> {
                     .map(|conn| conn.map_or(Target::Player, Target::Guest)),
             };
             for id in stands {
-                self.command_damage_stand(id, "minecraft:fireworks", causing);
+                let rocket = Some("minecraft:firework_rocket");
+                self.damage_stand_by(id, "minecraft:fireworks", causing, rocket);
             }
             // The dragon is a living entity of its own, not one of `mobs`.
             let reach = r.bounds().inflate(Vec3::new(5.0, 5.0, 5.0));

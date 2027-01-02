@@ -104,13 +104,14 @@ impl Game<'_> {
             None => None,
         };
         if p.arrow.is_none() {
-            self.command_damage_stand(id, damage_type, causing);
+            self.damage_stand_by(id, damage_type, causing, Some(p.entity_type()));
             return false;
         }
         // AbstractArrow.onHitEntity rolls the arrow's damage (its crit) first.
         let mut arrow = p.clone();
         self.shot_damage(&mut arrow, Some("minecraft:armor_stand"), Who::Mob(id));
-        let outcome = if self.command_damage_stand(id, damage_type, causing) {
+        let shot = Some(p.entity_type());
+        let outcome = if self.damage_stand_by(id, damage_type, causing, shot) {
             EntityHit::Hurt
         } else {
             EntityHit::Refused

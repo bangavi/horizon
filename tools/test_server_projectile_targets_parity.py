@@ -30,7 +30,15 @@ SHOTS = {
     'shulker bullet': ('shulker_bullet', ',NoGravity:1b'),
     'firework rocket': ('firework_rocket', ',LifeTime:40,ShotAtAngle:1b'),
 }
-SETUP = {'painting, snowball: still there': False, 'item frame, snowball: still there': False,
+# Shots with an owner, a cow that sits in the first boat: its own boat is passed until the shot has left it, another is not.
+COW = '[I;0,0,0,32907]'
+BOATS = {'own boat': (6, f',Passengers:[{{id:"minecraft:cow",NoAI:1b,UUID:{COW}}}]'), "another's boat": (22, '')}
+OWNED_X, BLAST_Z = 60, 38
+BLAST = ('{LifeTime:2,ShotAtAngle:1b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:'
+         '{"minecraft:fireworks":{explosions:[{shape:"small_ball",colors:[I;255]}]}}}}')
+SETUP = {"own boat, its rider's snowball: the shot flies on": True, "another's boat, the snowball: the shot flies on": False,
+         'armor stand near a firework blast: still there': False,
+         'painting, snowball: still there': False, 'item frame, snowball: still there': False,
          'boat, small fireball: still there': False, 'boat, snowball: still there': True,
          **{f'nothing, {shot}: the shot flies on': True for shot in SHOTS}}
 
@@ -59,11 +67,18 @@ def script(server):
         if not server.passes(near.format(kind=kind, x=x, z=z, dz=1)):
             raise AssertionError(f'{server.server.log_path.name}: no {target} to shoot at')
     spots += [('nothing', shot, 4 + 8 * i, 6 + 8 * len(TARGETS)) for i, shot in enumerate(SHOTS)]
+    for z, nbt in BOATS.values():
+        server.run(f'summon minecraft:oak_boat {OWNED_X} -58 {z} {{NoGravity:1b{nbt}}}')
+    server.run(f'summon minecraft:armor_stand {OWNED_X} -58 {BLAST_Z} {{NoGravity:1b}}')
     # All shots fly for the same 11 ticks, however long the commands take.
     server.run('tick freeze')
     for _, shot, x, z in spots:
         kind, nbt = SHOTS[shot]
         server.run(f'summon minecraft:{kind} {x + 0.5} -57.7 {z - 3.5} {{Motion:[0d,0d,0.6d]{nbt}}}')
+    # Half a block in front of the boat: within the block around it that `isOutsideOwnerCollisionRange` looks at.
+    for z, _ in BOATS.values():
+        server.run(f'summon minecraft:snowball {OWNED_X} -57.7 {z - 1.3} {{Motion:[0d,0d,0.6d],NoGravity:1b,Owner:{COW}}}')
+    server.run(f'summon minecraft:firework_rocket {OWNED_X} -57 {BLAST_Z - 2} {BLAST}')
     end = game_time(server) + 11
     server.run('tick step 11')
     while game_time(server) < end:
@@ -73,12 +88,18 @@ def script(server):
             found[f'{target}, {shot}: still there'] = server.passes(
                 near.format(kind=TARGETS[target][0], x=x, z=z, dz=1))
         found[f'{target}, {shot}: the shot flies on'] = server.passes(near.format(kind=SHOTS[shot][0], x=x, z=z - 4, dz=8))
+    for (boat, (z, _)), whose in zip(BOATS.items(), ("its rider's", 'the')):
+        found[f'{boat}, {whose} snowball: the shot flies on'] = server.passes(
+            near.format(kind='snowball', x=OWNED_X - 1, z=z - 2, dz=12))
+    found['armor stand near a firework blast: still there'] = server.passes(
+        near.format(kind='armor_stand', x=OWNED_X - 1, z=BLAST_Z - 1, dz=2))
     return found
 
 
 def main():
     compare(NAME, script, SETUP, 'Whether seven kinds of projectile break, hit or pass a painting, an item frame, a '
-                                 'leash knot, a boat, a minecart and an armor stand, on dedicated servers.')
+                                 'leash knot, a boat, a minecart and an armor stand, whether a snowball passes its '
+                                 "owner's boat and whether a firework blast breaks a stand, on dedicated servers.")
 
 
 if __name__ == '__main__':
