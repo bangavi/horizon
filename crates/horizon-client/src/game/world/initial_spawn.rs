@@ -550,7 +550,8 @@ impl Game<'_> {
     ) -> std::result::Result<Vec3, SpawnWait> {
         // A world whose own mode is Spectator puts them right there, in the air or not.
         // The level's may be that of the player who acted last (`sync_level`).
-        let mode = (self.lan.as_ref()).map_or(self.level.mode(), |lan| lan.hub.default_game_mode);
+        let mode =
+            (self.lan.as_ref()).map_or(self.level.mode(), |lan| lan.hub.config.default_game_mode);
         if mode == 3 {
             return Ok(bottom_center(suggestion));
         }
