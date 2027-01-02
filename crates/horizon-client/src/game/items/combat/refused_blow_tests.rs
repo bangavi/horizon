@@ -62,6 +62,8 @@ fn a_throw_moves_its_target_in_the_tick_of_the_blow() {
         ("minecraft:pig", None),
         ("minecraft:pig", Some(100.0)),
         ("minecraft:armadillo", Some(4.0)),
+        // A friend's blow, as every undead's is. No cooldown covers it.
+        ("minecraft:wither", Some(0.0)),
     ] {
         crate::game::native_entity_refs::tests::with_game(|game| {
             game.world.health_rules.difficulty = Difficulty::Normal;

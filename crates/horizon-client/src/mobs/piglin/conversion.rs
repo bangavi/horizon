@@ -364,7 +364,7 @@ pub fn hoglin_hurt_target(m: &mut Mob, who: Who, cx: &mut Cx) {
         Who::Mob(id) => cx.events.push(MobEvent::AttackMob {
             target: id,
             amount,
-            source: crate::mobs::Damage::mob(m.id, from),
+            source: crate::mobs::Damage::mob(m.id, from).with_species(m.species()),
             motion: None,
         }),
     }
