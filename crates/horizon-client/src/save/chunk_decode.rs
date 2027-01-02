@@ -232,23 +232,28 @@ pub(super) fn has_block_biomes(tag: &Tag) -> bool {
 pub(super) fn sampled_biomes(
     tag: &Tag,
     sections: &[Tag],
-    biomes: &Biomes,
+    mut id: impl FnMut(&str) -> u16,
 ) -> Vec<(i32, PalettedContainer)> {
     let per_block = number(tag.get("DataVersion")).is_some_and(|v| v >= 5116);
-    let noise = |s: &Tag| biome_palette(s.get("noise_biomes")?, biomes, false);
-    let blocks = |s: &Tag| biome_palette(s.get("biomes")?, biomes, per_block);
+    let mut read = |s: &Tag, noise: bool| {
+        let field = if noise { "noise_biomes" } else { "biomes" };
+        biome_palette_by(s.get(field)?, &mut id, !noise && per_block)
+    };
     // A Horizon build of December 2026 saved these too high
     // (`vanillagen::noise_biomes_saved_too_high`): only the block biomes are right.
     let moved = has_block_biomes(tag)
         && sections.iter().any(|s| {
-            (noise(s).zip(blocks(s)))
+            (read(s, true).zip(read(s, false)))
                 .is_some_and(|(noise, blocks)| is_only_filled(&noise, |at| biome_at(&blocks, at)))
         });
     sections
         .iter()
         .filter_map(|s| {
-            let noise = if moved { None } else { noise(s) };
-            Some((number(s.get("Y"))? as i32, noise.or_else(|| blocks(s))?))
+            let noise = if moved { None } else { read(s, true) };
+            Some((
+                number(s.get("Y"))? as i32,
+                noise.or_else(|| read(s, false))?,
+            ))
         })
         .collect()
 }
@@ -276,13 +281,21 @@ pub(super) fn biome_palette(
     biomes: &Biomes,
     per_block: bool,
 ) -> Option<PalettedContainer> {
+    biome_palette_by(b, |name| biomes.saved_id(name), per_block)
+}
+
+fn biome_palette_by(
+    b: &Tag,
+    mut id: impl FnMut(&str) -> u16,
+    per_block: bool,
+) -> Option<PalettedContainer> {
     let Tag::List(names) = b.get("palette")? else {
         return None;
     };
     let palette = names
         .iter()
         .map(|p| match p {
-            Tag::String(s) => u32::from(biomes.saved_id(&s.to_string_lossy())),
+            Tag::String(s) => u32::from(id(&s.to_string_lossy())),
             _ => 0,
         })
         .collect::<Vec<_>>();
@@ -290,6 +303,15 @@ pub(super) fn biome_palette(
         Some(Tag::LongArray(data)) => Some(data.iter().map(|&w| w as u64).collect::<Vec<_>>()),
         _ => None,
     };
+    biome_container(palette, data, per_block)
+}
+
+/// A section's biomes from its saved palette, as biome ids, and its words.
+pub(super) fn biome_container(
+    palette: Vec<u32>,
+    data: Option<Vec<u64>>,
+    per_block: bool,
+) -> Option<PalettedContainer> {
     // Early Horizon 26.4 builds stamped quart palettes as 5136. Both layouts
     // use the same saved width, so only one can match a non-singleton's length.
     // Singletons ignore data and keep the version's layout.
@@ -742,6 +764,16 @@ pub fn load_light(tag: &Tag, chunk: &mut Chunk, sky_light: bool) {
         };
         layers[si] = (sky, block);
     }
+    light_sections(layers, chunk, sky_light);
+}
+
+/// [`load_light`] from the saved sky and block layers of each of the chunk's sections, 2048 bytes
+/// each.
+pub(super) fn light_sections(
+    layers: Vec<(Option<&[u8]>, Option<&[u8]>)>,
+    chunk: &mut Chunk,
+    sky_light: bool,
+) {
     // A saved layer is already the resident `Light::Sky`/`Light::Block`
     // layer: byte `i` holds block `2i` in its low nibble and `2i + 1` in its
     // high one. Both nibbles of each byte must match for a layer to be

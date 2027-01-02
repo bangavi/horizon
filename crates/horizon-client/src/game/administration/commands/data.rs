@@ -1,7 +1,7 @@
 //! `/data` (DataCommands), `/tag` (TagCommand) and `/summon` with NBT: entity,
 //! block entity and storage data accessors over the game state.
 use super::command_host::{data::DataTarget, tag::TagTargets};
-use super::{Arg, Context, Game, R, Target, err};
+use super::{Arg, Context, Dim, Game, R, Target, err};
 use horizon_client::{
     containers::BlockEntity,
     data_cmd::{self, path_error},
@@ -460,20 +460,29 @@ impl Game<'_> {
         };
         // An entity in another level is read and written in the level that
         // holds it.
+        let home = self.dim;
         if let DataRef::Entity(t) = &target {
             let t = *t;
             let target = target.clone();
-            return match self.in_read_target_level(t, |g| g.cmd_data_in(id, ctx, target)) {
+            return match self.in_read_target_level(t, |g| g.cmd_data_in(id, ctx, target, home)) {
                 Some(r) => r,
                 None => Err(err("argument.entity.notfound.entity", &[])),
             };
         }
-        self.cmd_data_in(id, ctx, target)
+        self.cmd_data_in(id, ctx, target, home)
     }
     /// `DataCommands.mergeData`: literal values keep the modern argument
     /// parser's decoded Tag contract through execution.
-    fn cmd_data_in(&mut self, id: &str, ctx: &Context, target: DataRef) -> R<i32> {
-        horizon_gameplay::commands::data::data_in(&mut DataTarget { game: self, target }, id, ctx)
+    fn cmd_data_in(&mut self, id: &str, ctx: &Context, target: DataRef, home: Dim) -> R<i32> {
+        horizon_gameplay::commands::data::data_in(
+            &mut DataTarget {
+                game: self,
+                target,
+                home,
+            },
+            id,
+            ctx,
+        )
     }
     /// A message sent without the feedback gamerule check (`sendSuccess(.., false)`).
     pub(super) fn system_feedback(&mut self, message: Text) {
@@ -481,8 +490,15 @@ impl Game<'_> {
     }
     /// `DataCommands.manipulateData`: literal sources use the same SNBT
     /// decode contract as command admission; stored sources are unchanged.
-    pub(super) fn cmd_data_modify(&mut self, ctx: &Context, target: DataRef) -> R<i32> {
-        horizon_gameplay::commands::data::data_modify(&mut DataTarget { game: self, target }, ctx)
+    pub(super) fn cmd_data_modify(&mut self, ctx: &Context, target: DataRef, home: Dim) -> R<i32> {
+        horizon_gameplay::commands::data::data_modify(
+            &mut DataTarget {
+                game: self,
+                target,
+                home,
+            },
+            ctx,
+        )
     }
 
     // ---- /tag ------------------------------------------------------------
@@ -526,54 +542,9 @@ impl Game<'_> {
         self.spawn_loaded_entities();
         waiting.append(&mut self.world.loaded_entities);
         self.world.loaded_entities = waiting;
-        if self.next_entity == before {
-            return None;
-        }
-        // The root of the stack is the first entity spawned.
-        let id = before + 1;
-        if self
-            .resident_entities
-            .general
-            .rows
-            .iter()
-            .any(|row| row.id == id)
-        {
-            Some(Target::General(id))
-        } else if self.mobs.iter().any(|m| m.id == id) {
-            Some(Target::Mob(id))
-        } else if self.dropped.iter().any(|e| e.id == id) {
-            Some(Target::Item(id))
-        } else if self.armor_stands.iter().any(|a| a.id == id) {
-            Some(Target::Stand(id))
-        } else if self.item_frames.iter().any(|f| f.id == id) {
-            Some(Target::Frame(id))
-        } else if self.paintings.iter().any(|p| p.id == id) {
-            Some(Target::Painting(id))
-        } else if self.boats.iter().any(|b| b.id == id) {
-            Some(Target::Boat(id))
-        } else if self.carts.iter().any(|c| c.id == id) {
-            Some(Target::Cart(id))
-        } else if self.others.iter().any(|o| o.id == id) {
-            Some(Target::Other(id))
-        } else if self.tnts.iter().any(|t| t.id == id) {
-            Some(Target::Tnt(id))
-        } else if self.crystals.iter().any(|c| c.id == id) {
-            Some(Target::Crystal(id))
-        } else if self.cushions.iter().any(|c| c.id == id) {
-            Some(Target::Cushion(id))
-        } else if self.falling.iter().any(|f| f.id == id) {
-            Some(Target::Falling(id))
-        } else if self.rockets.iter().any(|r| r.id == id) {
-            Some(Target::Rocket(id))
-        } else if self.tridents.iter().any(|t| t.id == id) {
-            Some(Target::Trident(id))
-        } else if self.ominous_spawners.iter().any(|s| s.id == id) {
-            Some(Target::Spawner(id))
-        } else if self.creatures.projectiles.iter().any(|p| p.id == id) {
-            Some(Target::Projectile(id))
-        } else {
-            None
-        }
+        // The root of the stack is the first entity spawned. An item with no
+        // stack took its id too, but never joins the level.
+        self.level_entity((before + 1) as i32)
     }
     /// The `summon <entity> <pos> <nbt>` form.
     pub(in crate::game) fn summon_with_nbt(
@@ -682,6 +653,8 @@ mod arrow_merge_tests;
 
 #[cfg(test)]
 mod cloud_merge_tests;
+#[cfg(test)]
+mod resident_reload_tests;
 
 #[cfg(test)]
 mod residency_tests;

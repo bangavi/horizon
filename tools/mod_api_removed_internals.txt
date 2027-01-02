@@ -14,6 +14,8 @@ horizon_client::game::creative_screen::NarratedCell::plain  kind=field  #32712
 horizon_client::game::creative_screen::NarratedCell::position  kind=field  #32712
 # An orb's cactus hits run inside its tick, before the effects its move queued.
 horizon_client::game::nonliving_hurt::Game<'_>::orb_cactus_hits  kind=method  #32818
+# Any consumed item gives Bad Omen by its component now: apply_consumed_effects.
+horizon_client::game::raids::Game<'_>::drink_ominous_bottle  kind=method  #33050
 # Display frames now use the entity view angles so only yaw wraps.
 horizon_client::game::text_displays::angle  kind=fn  #31633
 # The dragon's hits share dragon_hits_player; hurt_player_by is again the source without a cause.
@@ -168,6 +170,10 @@ horizon_client::game::dedicated::LEGACY_PRESET_NAMES  #19722
 horizon_client::game::dedicated::parse_identifier  #19722
 horizon_client_render::font::TrueType::ids  kind=field  #20187
 horizon_client_render::audio::Stream  #16268
+horizon_client_render::audio::StreamBudget  #30871
+horizon_client_render::audio::StreamPcm  #30871
+horizon_client_render::audio::StreamSamples  #30871
+horizon_client_render::audio::StreamState  #30871
 horizon_client::game::Game<'_>::hud  #20196
 horizon_client::game::Game<'_>::hud_layers  #20196
 horizon_client::game::reused_hud_vertices  #20196

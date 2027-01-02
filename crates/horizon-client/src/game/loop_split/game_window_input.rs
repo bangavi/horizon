@@ -75,6 +75,9 @@ impl Game<'_> {
             if self.screen == Screen::HudEditor {
                 self.hud_editor_drag();
             }
+            if self.screen == Screen::TouchEditor {
+                self.touch_editor_drag();
+            }
             if self.screen == Screen::WorldOptions {
                 self.world_options_drag();
             }
@@ -270,6 +273,9 @@ impl Game<'_> {
         if self.screen == Screen::HudEditor && d != 0.0 {
             self.hud_editor_scroll(f64::from(d));
         }
+        if self.screen == Screen::TouchEditor && d != 0.0 {
+            self.touch_editor_scroll(f64::from(d));
+        }
         if self.screen == Screen::Advancements {
             self.advancements_scroll(scaled(raw_x) as f32, d);
         }
@@ -431,6 +437,9 @@ impl Game<'_> {
         if self.replay_takes_click() {
             return Ok(());
         }
+        if pressed && self.screen == Screen::Inventory && self.repeat_recipe_trade_mouse(button) {
+            return Ok(());
+        }
         if matches!(self.screen, Screen::Inventory | Screen::Creative)
             && let Some(key) = self
                 .settings
@@ -559,6 +568,12 @@ impl Game<'_> {
                 self.hud_editor_press(button == MouseButton::Right)
             }
             Screen::HudEditor if button == MouseButton::Left => self.hud_editor_release(),
+            Screen::TouchEditor
+                if pressed && matches!(button, MouseButton::Left | MouseButton::Right) =>
+            {
+                self.touch_editor_press(button == MouseButton::Right)
+            }
+            Screen::TouchEditor if button == MouseButton::Left => self.touch_editor_release(false),
             Screen::ConfirmLink if pressed && button == MouseButton::Left => {
                 self.confirm_link_click()
             }

@@ -15,6 +15,7 @@ mod mesh;
 #[cfg(test)]
 pub(crate) use mesh::{far_look, far_top_vertex};
 pub mod packed;
+pub mod packed_columns;
 mod plan;
 mod samples;
 mod scheduling;
@@ -336,6 +337,7 @@ impl Lod {
                             horizon_threads::far_terrain_current();
                             let mut behind = true;
                             let mut mesher = mesh::Mesher::default();
+                            let mut spans = columns::FlatSpans::default();
                             loop {
                                 let Some(job) = take_mesh_job(
                                     &shared,
@@ -359,8 +361,9 @@ impl Lod {
                                 step_behind(&shared, &mut behind);
                                 let keep_finer = !job.finer.is_empty();
                                 let input = job.snapshot.mesh_input(job.key, job.finer);
-                                let columns = input.columns();
-                                let edges = input.edges();
+                                input.unpack(&mut spans);
+                                let columns = input.columns(&spans);
+                                let edges = input.edges(&spans);
                                 mesher.biome_blend = shared.biome_blend.load(Ordering::Relaxed);
                                 mesher.looks = shared.looks.load(Ordering::Relaxed);
                                 mesher.shader_pack = shared.shader_pack.load(Ordering::Relaxed);
@@ -446,10 +449,14 @@ impl Lod {
                                         horizon_threads::far_terrain_current();
                                         let mut behind = true;
                                         loop {
+                                            let mut idle = Some(std::time::Instant::now());
                                             let Some(job) = take_sample_job(
                                                 &shared,
                                                 horizon_threads::RELEASE_POLL,
-                                                horizon_threads::release_if_asked,
+                                                || {
+                                                    rest_when_idle(&mut idle, sample.as_mut());
+                                                    horizon_threads::release_if_asked()
+                                                },
                                             ) else {
                                                 return;
                                             };
@@ -487,8 +494,11 @@ impl Lod {
                             );
                         }
                         let mut asked = 0;
+                        let mut idle = Some(std::time::Instant::now());
                         'work: loop {
                             for (key, columns) in sampler.drain_details() {
+                                // Draining reads saved chunks too.
+                                idle = Some(std::time::Instant::now());
                                 // A batch takes long to reduce, and `Lod`'s drop waits for it.
                                 if worker.stop.load(Ordering::Relaxed) {
                                     break 'work;
@@ -513,7 +523,11 @@ impl Lod {
                             ) else {
                                 break;
                             };
-                            let Some(job) = job else { continue };
+                            let Some(job) = job else {
+                                rest_when_idle(&mut idle, sampler.as_mut());
+                                continue;
+                            };
+                            idle = Some(std::time::Instant::now());
                             step_behind(&worker, &mut behind);
                             let done = match job {
                                 Job::Observe(key) => {
@@ -664,7 +678,7 @@ impl Lod {
             .ready
             .get(&key)
             .filter(|tile| tile.len() == CELLS * CELLS)?;
-        Some((0..CELLS * CELLS).map(|index| tile.spans(index).last().copied()))
+        Some((0..CELLS * CELLS).map(|index| tile.cell(index).last()))
     }
 
     /// A tile's samples as though its source had returned them, for a test

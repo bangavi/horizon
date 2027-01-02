@@ -304,6 +304,7 @@ impl<'a> Game<'a> {
             pad: Default::default(),
             touch_play: Default::default(),
             touch_menu: Default::default(),
+            touch_editor_state: None,
             input_source: if isolated_desktop {
                 None
             } else {
@@ -790,6 +791,7 @@ impl<'a> Game<'a> {
             crosshair_answer: Default::default(),
             guest_use: None,
             use_failed: false,
+            part_took_click: false,
             block_use_original: Vec::new(),
             level_outbox: Default::default(),
             hub_outbox: Default::default(),

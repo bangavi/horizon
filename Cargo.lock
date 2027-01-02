@@ -2976,6 +2976,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "horizon-gpu-compute"
+version = "0.1.0"
+dependencies = [
+ "ash",
+ "log",
+]
+
+[[package]]
+name = "horizon-gpu-terrain"
+version = "0.1.0"
+dependencies = [
+ "crossbeam-channel",
+ "horizon-core",
+ "horizon-gpu-compute",
+ "horizon-world",
+ "log",
+ "serde_json",
+]
+
+[[package]]
 name = "horizon-guest-stack"
 version = "0.1.0"
 dependencies = [
@@ -8360,8 +8380,6 @@ dependencies = [
 [[package]]
 name = "wgpu-core"
 version = "31.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6db6d9be1e22e62742c9471baaa551f6a24accc60ae49deb1c57e43555072827"
 dependencies = [
  "arrayvec",
  "bit-set",

@@ -311,6 +311,8 @@ enum Screen {
     Mod,
     /// PvP & HUD's widget editor (game/interface/hud_editor.rs).
     HudEditor,
+    /// The touch layout editor (game/interface/touch_editor.rs).
+    TouchEditor,
 }
 impl Screen {
     /// The id native mods see for this screen (`ScreenView.id`, the
@@ -342,6 +344,7 @@ impl Screen {
             Screen::DebugOptions => "debug_options",
             Screen::Mod => "mod",
             Screen::HudEditor => "hud_editor",
+            Screen::TouchEditor => "touch_editor",
         }
     }
 }
@@ -1234,8 +1237,8 @@ struct TickScratch {
     later: Vec<BlockPos>,
     /// Per-chunk section palettes holding an entity-sensing block, and a big
     /// dripleaf: with no such block in a section, the `entity_inside` sweep
-    /// reads nothing there. Kept here (not per level) because the caches
-    /// re-read a level whose chunks or reload changed under them.
+    /// reads nothing there. Each level keeps its own (`Game::swap_level`): one
+    /// cache asked by two levels in turn reads every palette of both again.
     sensing_sections: horizon_client::portal_sections::PortalSections,
     dripleaf_sections: horizon_client::portal_sections::PortalSections,
 }
@@ -1642,6 +1645,8 @@ struct Game<'a> {
     touch_play: android_touch::PlayTouch,
     /// Menu touch gesture state (Android touch input, parts 9a/11b).
     touch_menu: android_menu::MenuTouch,
+    /// The touch layout editor canvas (parts 6a+11c), while it is open.
+    touch_editor_state: Option<touch_editor::TouchEditor>,
     /// The registered input source, this player's own (`None`: the pad modules answer).
     input_source: Option<Box<dyn horizon_client::input_source::InputSource>>,
     frames: u64,
@@ -2597,6 +2602,9 @@ struct Game<'a> {
     /// The last `use_hand` that ended the click did so with `FAIL`, which
     /// does not consume the action (handleUseItemOn's ANY_BLOCK_USE).
     use_failed: bool,
+    /// The last `use_hand` ended with a mod block's own answer (`use_item_on` or
+    /// `use_without_item` of a `BlockPart`), which the clicking client couldn't foresee.
+    part_took_click: bool,
     block_use_original: Vec<(Hand, Option<ItemStack>)>,
     level_outbox: LevelOutbox,
     hub_outbox: HubOutbox,

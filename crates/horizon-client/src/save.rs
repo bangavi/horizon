@@ -25,6 +25,7 @@ mod damaged_entities;
 pub mod together;
 pub use conversion::{decode_rest_strict, decode_saved_full_strict};
 pub mod far_changes;
+mod far_decode;
 mod far_lod;
 mod far_summaries;
 use far_lod::{SavedFar, SavedLodSampler};
@@ -37,6 +38,7 @@ struct LodDecoded {
     order: std::collections::VecDeque<(i32, i32)>,
 }
 mod far_regions;
+pub use far_regions::{FarRead, RegionBits, Unsaved, region_bit};
 pub mod level_mods;
 mod respawn;
 mod saved_range;
@@ -151,6 +153,7 @@ mod region_io;
 mod save_dir_meta;
 mod save_dir_read;
 mod save_dir_write;
+mod upgrade_biomes;
 mod world_upgrade;
 
 #[cfg(test)]
@@ -564,6 +567,8 @@ pub struct SaveDir {
     /// Saved chunks decoded for far terrain, shared by its sampling threads
     /// (`lod_surfaces_shared`), oldest first.
     lod_decoded: Mutex<LodDecoded>,
+    /// Neighbour palettes and block biomes for records rewound by fix 5116.
+    upgrade_biomes: upgrade_biomes::Cache,
     /// What older chunks are upgraded with, found on the first one read.
     datafix_context: OnceLock<Option<DatafixContext>>,
     /// The Overworld's old-world blending cache, read when a save is requested
